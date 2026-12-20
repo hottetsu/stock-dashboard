@@ -64,6 +64,12 @@ a{color:#6cb6ff}input,select{background:var(--card2);color:var(--tx);border:1px 
 .bigchart svg{width:100%;height:230px;display:block}
 .mrow{display:grid;grid-template-columns:minmax(0,1fr) 68px 96px;align-items:center;gap:8px;padding:5px 2px;border-bottom:1px solid var(--bd);cursor:pointer}
 .mrow:last-child{border-bottom:none}
+.mback{background:var(--card2);color:var(--tx);border:1px solid var(--bd);border-radius:16px;min-height:36px;padding:0 14px;font-size:13px;cursor:pointer;flex:none;display:none}
+.mback.on{display:block}
+.detailbtn{background:var(--card2);color:var(--tx);border:1px solid var(--bd);border-radius:14px;padding:6px 14px;font-size:13px;min-height:34px;cursor:pointer}
+.tk.clickable{cursor:pointer;text-decoration:underline;text-decoration-color:var(--mut);text-underline-offset:3px}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;font-size:13px;margin:8px 0}
+.kv dt{color:var(--mut)}.kv dd{margin:0}
 </style></head><body>
 <header><h1>株スクリーニング・ダッシュボード</h1><div class="mut" id="gen"></div>
 <nav id="tabs"><button data-tab="dashboard" class="on">ダッシュボード</button><button data-tab="screen">スクリーニング</button></nav></header>
@@ -96,7 +102,7 @@ a{color:#6cb6ff}input,select{background:var(--card2);color:var(--tx);border:1px 
 </section>
 <p class="mut">読み取り専用の静的版です。指数は連動ETF、恐怖指数はVIX短期先物ETF（VIXY）で代替。フラグ・スコア・異常コールは推定／代替指標であり（スプレッド・ヘッジ・ロールでも似た形になります）、最終確認はmoomooで行ってください。投資助言ではありません。</p>
 </main>
-<div id="modal"><div class="mbox"><div class="mhead"><h3 id="mTitle"></h3><button class="mclose" id="mClose">✕</button></div><div id="mBody"></div></div></div>
+<div id="modal"><div class="mbox"><div class="mhead"><button class="mback" id="mBack">← 戻る</button><h3 id="mTitle" style="flex:1"></h3><button class="mclose" id="mClose">✕</button></div><div id="mBody"></div></div></div>
 <script>
 const DATA=__DATA__;
 const MOOMOO_IDS=__MOOMOO_IDS__;
@@ -115,7 +121,7 @@ let curDays=21;
 function periodBarHtml(){return '<span class="mut">期間</span>'+PERIODS.map(([d,l])=>`<button data-days="${d}" class="pbtn ${d===curDays?"on":""}">${l}</button>`).join("")}
 function renderPeriodBars(){document.querySelectorAll(".period").forEach(el=>{el.innerHTML=periodBarHtml();
  el.querySelectorAll(".pbtn").forEach(b=>b.addEventListener("click",()=>setPeriod(+b.dataset.days)))})}
-function setPeriod(d){curDays=d;renderPeriodBars();renderDash();if(modalState)openModal(modalState,true)}
+function setPeriod(d){curDays=d;renderPeriodBars();renderDash();if(modalStack.length)renderModal(modalStack[modalStack.length-1])}
 // series: {d:[日付],v:[[open,high,low,close]]}
 function seriesPts(sym){const s=D.series[sym];if(!s)return[];
  return s.v.slice(-curDays).map((v,i)=>({date:s.d[s.d.length-Math.min(curDays,s.v.length)+i],open:v[0],high:v[1],low:v[2],close:v[3]}))}
@@ -129,8 +135,8 @@ function lineSpark(sym,ch){
  const c=(ch==null?vals[vals.length-1]>=vals[0]:ch>=0)?"#2fbf71":"#e5534b";
  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><polygon points="0,${H} ${pts} ${W},${H}" fill="${c}" opacity="0.14"/><polyline points="${pts}" fill="none" stroke="${c}" stroke-width="1.6" stroke-linejoin="round"/></svg>`;
 }
-function candleChart(sym){
- const s=seriesPts(sym);
+function candleChartPts(s){
+ if(!s||s.length<2)return '<p class="mut">チャートデータ未取得</p>';
  if(s.length<2)return '<p class="mut">履歴蓄積中（データが揃い次第表示）</p>';
  const vals=s.flatMap(p=>[p.high,p.low,p.close]).filter(v=>v!=null);
  const mn=Math.min(...vals),mx=Math.max(...vals),rg=(mx-mn)||1,W=720,H=230,bw=W/s.length;
@@ -139,10 +145,27 @@ function candleChart(sym){
   if(p.open!=null&&p.high!=null){const c=p.close>=p.open?"#2fbf71":"#e5534b";
    out+=`<line x1="${x.toFixed(1)}" y1="${y(p.high).toFixed(1)}" x2="${x.toFixed(1)}" y2="${y(p.low).toFixed(1)}" stroke="${c}"/><rect x="${(x-Math.max(.6,bw*0.32)).toFixed(1)}" y="${y(Math.max(p.open,p.close)).toFixed(1)}" width="${Math.max(1.2,bw*0.64).toFixed(1)}" height="${Math.max(1,Math.abs(y(p.open)-y(p.close))).toFixed(1)}" fill="${c}"><title>${p.date} 始${p.open} 高${p.high} 安${p.low} 終${p.close}</title></rect>`;}
   else if(p.close!=null)out+=`<circle cx="${x.toFixed(1)}" cy="${y(p.close).toFixed(1)}" r="2" fill="#6cb6ff"><title>${p.date} ${p.close}</title></circle>`;});
- const pc=periodChange(sym);
+ const closes=s.filter(p=>p.close!=null);const pc=closes.length<2?null:(closes[closes.length-1].close/closes[0].close-1)*100;
  return `<div class="bigchart"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${out}</svg></div>
  <div class="mut">${esc(s[0].date)}〜${esc(s[s.length-1].date)}・期間騰落 <span class="${cls(pc)}">${pct(pc,1)}</span></div>`;
 }
+function candleChart(sym){return candleChartPts(seriesPts(sym))}
+// 候補銘柄OHLC（candidateSeries: 共通日付＋差分varintをbase64圧縮）
+const candCache={};
+function candPts(ticker){
+ if(ticker in candCache)return candCache[ticker];
+ const cs=D.candidateSeries,ent=cs&&cs.byTicker?cs.byTicker[ticker]:null;
+ if(!ent){candCache[ticker]=null;return null}
+ const bin=atob(ent.b),vals=[];let prev=0,i=0;
+ while(i<bin.length){let shift=0,result=0,byte;
+  do{byte=bin.charCodeAt(i++);result|=(byte&0x7f)<<shift;shift+=7}while(byte&0x80);
+  const delta=(result>>>1)^-(result&1);prev+=delta;vals.push(prev===0?null:(prev-1)/100);}
+ const pts=[];
+ for(let j=0;j+3<vals.length;j+=4)pts.push({date:cs.dates[(ent.s||0)+j/4],open:vals[j],high:vals[j+1],low:vals[j+2],close:vals[j+3]});
+ candCache[ticker]=pts;return pts;}
+function candChart(ticker){const pts=candPts(ticker);
+ if(!pts)return '<p class="mut">チャートデータ未取得（この銘柄はOHLCを取得できませんでした）</p>';
+ return candleChartPts(pts.slice(-curDays));}
 function fmtPrice(q){if(q.price==null)return"—";if(q.unit==="pct")return q.price.toFixed(2)+"%";if(q.unit==="trillion")return q.price.toFixed(3)+"兆ドル";if(q.unit==="jpy")return q.price.toFixed(2);return "$"+Number(q.price).toLocaleString(undefined,{maximumFractionDigits:2})}
 function quoteRow(q,kind){const ch=q.unit==="pct"&&q.changePct!=null?(q.changePct>=0?"+":"")+q.changePct.toFixed(2)+"pt":pct(q.changePct);
  const cc=q.changePct==null?"flat":q.changePct>=0?"up":"dn";
@@ -150,10 +173,17 @@ function quoteRow(q,kind){const ch=q.unit==="pct"&&q.changePct!=null?(q.changePc
 function bindRows(root){root.querySelectorAll(".qrow,.mrow").forEach(el=>el.addEventListener("click",()=>{
  const kind=el.dataset.kind,sym=el.dataset.sym;
  if(kind==="sector")openModal({type:"sector",sym});
+ else if(D.candidates.some(c=>c.ticker===sym))openModal({type:"cand",ticker:sym});
  else openModal({type:"quote",sym,kind});}))}
-// モーダル
-let modalState=null;
-function openModal(state,keep){modalState=state;const m=$("modal");m.classList.add("on");
+// モーダル（階層スタック: 閉じる/戻る/背景/Escは1階層だけ閉じる）
+let modalStack=[];
+function openModal(state){modalStack.push(state);$("modal").classList.add("on");renderModal(state)}
+function closeModal(){modalStack.pop();
+ if(!modalStack.length){$("modal").classList.remove("on");return}
+ renderModal(modalStack[modalStack.length-1])}
+function renderModal(state){
+ $("mBack").classList.toggle("on",modalStack.length>1);
+ $("modal").scrollTop=0;
  if(state.type==="quote"){const q=D.quotes.find(x=>x.symbol===state.sym)||
    (D.sectorDetails||[]).flatMap(sd=>[...(sd.marketCapTop3||[]),...(sd.weeklyGainersTop3||[])]).find(x=>x.symbol===state.sym);
   if(!q){$("mTitle").textContent=state.sym;$("mBody").innerHTML='<p class="mut">データなし</p>';return}
@@ -166,7 +196,7 @@ function openModal(state,keep){modalState=state;const m=$("modal");m.classList.a
   ${q.marketCap?`<p class="mut">時価総額 ${money(q.marketCap)}${q.weeklyReturnPct!=null?"・直近1週間 "+pct(q.weeklyReturnPct,1):""}</p>`:""}
   ${tradable?`<p><a href="${moomooUrl(q.symbol)}" target="_blank" rel="noopener">moomooで確認</a></p>`:""}`;
  }else if(state.type==="sector"){const sd=(D.sectorDetails||[]).find(x=>x.etf&&x.etf.symbol===state.sym);
-  if(!sd){openModal({type:"quote",sym:state.sym});return}
+  if(!sd){modalStack[modalStack.length-1]={type:"quote",sym:state.sym};renderModal(modalStack[modalStack.length-1]);return}
   $("mTitle").textContent=sd.sector+"セクター";
   const memberRow=q=>`<div class="mrow" data-kind="quote" data-sym="${esc(q.symbol)}"><div class="qname"><div class="nm">${esc(q.symbol)} <span class="mut">${esc(q.name)}</span></div><div class="sym">時価総額 ${money(q.marketCap)}・1週間 <span class="${cls(q.weeklyReturnPct)}">${pct(q.weeklyReturnPct,1)}</span></div></div><div class="qspark">${lineSpark(q.symbol,q.changePct)}</div><div class="qval"><div class="pr">${fmtPrice(q)}</div><span class="ch ${q.changePct>=0?"up":"dn"}">${pct(q.changePct)}</span></div></div>`;
   $("mBody").innerHTML=`<div class="row"><span>${esc(sd.etf.name)}</span><span><b>${fmtPrice(sd.etf)}</b> <span class="${cls(sd.etf.changePct)}">${pct(sd.etf.changePct)}</span></span></div>
@@ -175,6 +205,37 @@ function openModal(state,keep){modalState=state;const m=$("modal");m.classList.a
   <h3>直近1週間 上昇上位3社</h3>${(sd.weeklyGainersTop3||[]).map(memberRow).join("")}
   <p><a href="${moomooUrl(sd.etf.symbol)}" target="_blank" rel="noopener">moomooで確認（${esc(sd.etf.symbol)}）</a></p>`;
   bindRows($("mBody"));
+ }else if(state.type==="cand"){const c=D.candidates.find(x=>x.ticker===state.ticker);
+  if(!c){$("mTitle").textContent=state.ticker;$("mBody").innerHTML='<p class="mut">データなし</p>';}
+  else{const m=c.metrics||{},ed=earnDays(c);
+  $("mTitle").textContent=c.ticker+" "+(c.name||"");
+  const flags=[capBadge(c),m.inflowFlag?`<span class="badge hot">大口流入推定 ${m.inflowScore??""}</span>`:"",
+   callBadge(c),m.contraFlag?'<span class="badge hot">半導体逆行</span>':""].join("");
+  const ib=m.ignitionBasis||{};
+  const ibLabels={compression:"ボラ圧縮",volume:"出来高の枯れ→膨張",relativeStrength:"相対強度ライン先行",pocketPivot:"ポケットピボット",absorption:"高値圏終値の吸収",floatShort:"浮動株・空売り残高"};
+  const ibText=Object.keys(ibLabels).filter(k=>ib[k]!=null)
+   .map(k=>`${ibLabels[k]} ${typeof ib[k]==="object"?(ib[k].score??"—"):ib[k]}`).join("／");
+  const inf=m.inflowBasis||{};
+  const infText=m.inflowScore!=null?`スコア ${m.inflowScore}（上げ/下げ売買代金比 ${inf.upDownDollarRatio!=null?Number(inf.upDownDollarRatio).toFixed(2):"—"}・CMF20 ${inf.cmf20!=null?Number(inf.cmf20).toFixed(3):"—"}・20日騰落 ${pct(inf.ret20Pct,1)}・60日高値から ${pct(inf.drawdown60Pct,1)}）`:"—";
+  const contraText=((m.contraBasis||{}).windows||[])
+   .map(w=>`${w.label}: 銘柄${pct(w.stockPct,1)} vs SMH${pct(w.smhPct,1)}（差${w.diffPt>=0?"+":""}${Number(w.diffPt).toFixed(1)}pt）`).join("／");
+  const cb=callBasisText(c);
+  const earn=c.nextEarningsDate?`${c.nextEarningsDate}${c.earningsDateEstimated?"（推定）":""} ${esc(c.earningsTiming||"")}・あと${ed}日／EPS予想 ${c.earningsEpsEstimate??"—"}（前回実績 ${c.earningsPrevEpsActual??"—"}）／売上予想 ${money(c.earningsRevenueEstimate)}（前回 ${money(c.earningsPrevRevenueActual)}）`:"未定／予測なし";
+  $("mBody").innerHTML=`<div class="row"><span style="font-size:20px;font-weight:800">$${m.price??"—"}</span><span class="${cls(m.changePct)}" style="font-weight:700">${pct(m.changePct)}</span></div>
+  <div class="period"></div>${candChart(c.ticker)}
+  <div style="margin-top:8px">${flags}</div>
+  <dl class="kv">
+  <dt>セクター</dt><dd>${esc(c.sector||"—")}・時価総額 ${money(m.marketCap)}・直近1週出来高 ${m.volumeWeekShares?Number(m.volumeWeekShares).toLocaleString():"—"}株</dd>
+  <dt>点火前スコア</dt><dd><b>${m.ignitionScore??"—"}</b>${ibText?"（"+esc(ibText)+"）":""}</dd>
+  <dt>大口流入推定</dt><dd>${esc(infText)}</dd>
+  ${contraText?`<dt>半導体逆行</dt><dd>${esc(contraText)}</dd>`:""}
+  ${capStage(c)?`<dt>投げ売り反転</dt><dd>${capLit(c)?"点灯":"確認待ち"}・${esc(capBasisText(c))}</dd>`:""}
+  <dt>異常コール推定</dt><dd>${cb?esc(cb):"対象外／データなし（上位30銘柄のみ自動取得）"}</dd>
+  <dt>次回決算</dt><dd>${earn}</dd>
+  ${c.revenueSummary?`<dt>売上構成</dt><dd>${esc(c.revenueSummary)}</dd>`:""}
+  </dl>
+  <p class="mut">フラグ・スコア・異常コールは推定／代替指標です。最終確認はmoomooで行ってください。</p>
+  <p><a href="${moomooUrl(c.ticker)}" target="_blank" rel="noopener">moomooで確認</a></p>`;}
  }else if(state.type==="day"){const ds=state.date;
   $("mTitle").textContent=dayLabel(ds)+" の予定";
   const n=notes.find(x=>x.date===ds);
@@ -186,8 +247,8 @@ function openModal(state,keep){modalState=state;const m=$("modal");m.classList.a
   if(n&&n.summary)$("mBody").innerHTML+=`<p><b>影響まとめ:</b> ${esc(n.summary)}</p>`;
  }
  renderPeriodBars();}
-function closeModal(){$("modal").classList.remove("on");modalState=null}
 $("mClose").addEventListener("click",closeModal);
+$("mBack").addEventListener("click",closeModal);
 $("modal").addEventListener("click",e=>{if(e.target.id==="modal")closeModal()});
 document.addEventListener("keydown",e=>{if(e.key==="Escape")closeModal()});
 // タブ
@@ -256,7 +317,7 @@ function renderCapSection(){
  const lit=list.filter(capLit).length,wait=list.length-lit;
  $("capSection").innerHTML=`<div class="capsec"><h3>投げ売り反転 <span class="mut">点灯中 ${lit}銘柄・確認待ち ${wait}銘柄</span></h3>`+
  list.map(c=>{const m=c.metrics||{};
-  return `<div class="toprow"><div style="min-width:0"><b>${esc(c.ticker)}</b> <span class="mut">${esc(c.name)}</span><br>${capBadge(c)}<span class="badge">点火前 ${m.ignitionScore??"—"}</span><br><span class="mut">${esc(capBasisText(c))}</span></div>
+  return `<div class="toprow"><div style="min-width:0"><b class="tk clickable" data-cand="${esc(c.ticker)}">${esc(c.ticker)}</b> <span class="mut">${esc(c.name)}</span><br>${capBadge(c)}<span class="badge">点火前 ${m.ignitionScore??"—"}</span><br><span class="mut">${esc(capBasisText(c))}</span></div>
   <div style="text-align:right;white-space:nowrap"><b>$${m.price??"—"}</b> <span class="${cls(m.changePct)}">${pct(m.changePct)}</span><br><a href="${moomooUrl(c.ticker)}" target="_blank" rel="noopener">moomoo</a></div></div>`}).join("")+
  `<p class="mut" style="margin:6px 0 0">大きく下げた銘柄の投げ売り（急落＋出来高急増）後、5営業日以内の高値圏終値／ポケットピボットで点灯する2段階フラグ。推定指標のため最終確認はmoomooで。</p></div>`;}
 function candCard(c){const m=c.metrics||{},ed=earnDays(c);
@@ -267,7 +328,7 @@ function candCard(c){const m=c.metrics||{},ed=earnDays(c);
  const earn=c.nextEarningsDate?`<span class="badge ${ed<=7?"warn":ed<=14?"hot":""}">決算 ${c.nextEarningsDate}${c.earningsDateEstimated?"（推定）":""} ${esc(c.earningsTiming||"")}・あと${ed}日</span>
   EPS予想 ${c.earningsEpsEstimate??"—"}（前回実績 ${c.earningsPrevEpsActual??"—"}）／売上予想 ${money(c.earningsRevenueEstimate)}（前回 ${money(c.earningsPrevRevenueActual)}）`:"決算 未定／予測なし";
  const cb=callBasisText(c);
- return `<div class="card"><div class="row"><span><span class="tk">${esc(c.ticker)}</span> ${esc(c.name)}</span>
+ return `<div class="card"><div class="row"><span><span class="tk clickable" data-cand="${esc(c.ticker)}">${esc(c.ticker)}</span> ${esc(c.name)}</span>
  <span><b>$${m.price??"—"}</b> <span class="${cls(m.changePct)}">${pct(m.changePct)}</span></span></div>
  <div class="mut">${esc(c.sector||"")}・時価総額 ${money(m.marketCap)}・直近1週出来高 ${m.volumeWeekShares?Number(m.volumeWeekShares).toLocaleString():"—"}株</div>
  <div>点火前スコア <b>${m.ignitionScore??"—"}</b><div class="scorebar"><i style="width:${m.ignitionScore||0}%"></i></div></div>
@@ -276,7 +337,7 @@ function candCard(c){const m=c.metrics||{},ed=earnDays(c);
  ${cb?`<div class="mut">異常コール根拠: ${esc(cb)}</div>`:""}
  <div style="margin-top:4px">${earn}</div>
  ${c.revenueSummary?`<div class="mut">${esc(c.revenueSummary)}</div>`:""}
- <div><a href="${moomooUrl(c.ticker)}" target="_blank" rel="noopener">moomooで確認</a></div></div>`}
+ <div style="margin-top:6px;display:flex;gap:12px;align-items:center"><button class="detailbtn" data-cand="${esc(c.ticker)}">チャート・詳細</button><a href="${moomooUrl(c.ticker)}" target="_blank" rel="noopener">moomooで確認</a></div></div>`}
 function renderCands(){const q=$("q").value.toLowerCase(),f=$("flt").value,s=$("srt").value;
  let list=D.candidates.filter(c=>(!q||c.ticker.toLowerCase().includes(q)||(c.name||"").toLowerCase().includes(q)));
  const mof=c=>c.metrics||{};
@@ -293,6 +354,8 @@ function renderCands(){const q=$("q").value.toLowerCase(),f=$("flt").value,s=$("
  list.sort((a,b)=>s==="earn"?((earnDays(a)??9999)-(earnDays(b)??9999)):s==="flag"?(((mof(b).flagCount||0)+(capLit(b)?1:0))-((mof(a).flagCount||0)+(capLit(a)?1:0))):((mof(b).ignitionScore||0)-(mof(a).ignitionScore||0)));
  $("cnt").textContent=list.length+"銘柄";$("cands").innerHTML=list.map(candCard).join("")||'<p class="mut">該当なし</p>';}
 ["q","flt","srt"].forEach(id=>$(id).addEventListener("input",renderCands));
+document.addEventListener("click",e=>{const el=e.target.closest("[data-cand]");
+ if(el)openModal({type:"cand",ticker:el.dataset.cand})});
 // 親ページ代表10銘柄
 function repCard(r,i){const c=D.candidates.find(x=>x.ticker===r.ticker);
  const ed=c?earnDays(c):null;
@@ -301,7 +364,7 @@ function repCard(r,i){const c=D.candidates.find(x=>x.ticker===r.ticker);
  const call=r.callStatus==="lit"?`<span class="badge hot">異常コール推定・点灯${r.callScore!=null?" "+r.callScore:""}</span>`
   :r.callStatus==="confirmed"?`<span class="badge hot">異常コール・新規買い確認</span>`:"";
  const earn=r.nextEarningsDate?`決算 ${r.nextEarningsDate}${ed!=null?"・あと"+ed+"日":""}`:"決算 未定";
- return `<div class="toprow"><div style="min-width:0"><b>${i+1}. ${esc(r.ticker)}</b> <span class="mut">${esc(r.name||"")}</span><br>${cap}${call}${reasons}<br><span class="mut">${earn}</span></div>
+ return `<div class="toprow"><div style="min-width:0"><b>${i+1}. <span class="tk clickable" data-cand="${esc(r.ticker)}">${esc(r.ticker)}</span></b> <span class="mut">${esc(r.name||"")}</span><br>${cap}${call}${reasons}<br><span class="mut">${earn}</span></div>
  <div style="text-align:right;white-space:nowrap"><b>$${r.price??"—"}</b> <span class="${cls(r.changePct)}">${pct(r.changePct)}</span><br><a href="${moomooUrl(r.ticker)}" target="_blank" rel="noopener">moomoo</a></div></div>`}
 function renderDash(){
  $("dashMacro").innerHTML=D.quotes.filter(q=>["macro","rate","reserve"].includes(q.grp)).map(q=>quoteRow(q,"quote")).join("");
@@ -354,6 +417,26 @@ def compact(data):
             "v": [[_round(p.get(k), 4) for k in ("open", "high", "low", "close")] for p in pts],
         }
     dash["series"] = series
+    # candidateSeries を差分varint+base64へ圧縮（値はセント単位、0=null）
+    cs = dash.get("candidateSeries") or {}
+    if cs.get("byTicker"):
+        import base64 as _b64
+        def _enc(ohlc):
+            out = bytearray(); prev = 0
+            for v in ohlc:
+                cur = 0 if v is None else int(round(v * 100)) + 1
+                delta = cur - prev; prev = cur
+                zz = (delta << 1) ^ (delta >> 63) if delta >= 0 else ((-delta << 1) - 1)
+                while True:
+                    b = zz & 0x7F; zz >>= 7
+                    if zz: out.append(b | 0x80)
+                    else: out.append(b); break
+            return _b64.b64encode(bytes(out)).decode()
+        dash["candidateSeries"] = {
+            "dates": cs.get("dates", []),
+            "byTicker": {t: {"s": e.get("start", 0), "b": _enc(e.get("ohlc", []))}
+                         for t, e in cs["byTicker"].items()},
+        }
     # 重複・不要フィールドを落とす
     dash.pop("backtestResult", None)
     dash.pop("status", None)
