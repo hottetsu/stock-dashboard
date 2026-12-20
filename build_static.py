@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""data.json から単一ファイル index.html を生成する（2タブ構成）。
+"""data.json から単一ファイル index.html を生成する（2タブ＋スクリーニング子タブ構成）。
 
 タブは「ダッシュボード」「スクリーニング」の2つ。
 ダッシュボードのハイライト項目・予定表の日付をクリックすると詳細モーダルが開く。
@@ -70,6 +70,14 @@ a{color:#6cb6ff}input,select{background:var(--card2);color:var(--tx);border:1px 
 .tk.clickable{cursor:pointer;text-decoration:underline;text-decoration-color:var(--mut);text-underline-offset:3px}
 .kv{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;font-size:13px;margin:8px 0}
 .kv dt{color:var(--mut)}.kv dd{margin:0}
+.subtabs{display:flex;gap:6px;margin:10px 0 4px}
+.subtabs button{flex:1;color:var(--tx);background:var(--card2);border:1px solid var(--bd);padding:9px 8px;border-radius:16px;font-size:13.5px;min-height:42px;cursor:pointer}
+.subtabs button.on{background:var(--acc);color:#141a22;font-weight:700;border-color:var(--acc)}
+.subtabs button .sub{display:block;font-size:11px;font-weight:400;opacity:.85}
+.card.cand{cursor:pointer}.card.cand:active{background:var(--card2)}
+.rank{display:inline-block;min-width:26px;text-align:center;background:var(--card2);border:1px solid var(--bd);border-radius:8px;padding:1px 5px;font-size:12px;font-weight:700;margin-right:6px}
+.badge.off{opacity:.45}
+.badge.none{opacity:.65}
 </style></head><body>
 <header><h1>株スクリーニング・ダッシュボード</h1><div class="mut" id="gen"></div>
 <nav id="tabs"><button data-tab="dashboard" class="on">ダッシュボード</button><button data-tab="screen">スクリーニング</button></nav></header>
@@ -81,7 +89,12 @@ a{color:#6cb6ff}input,select{background:var(--card2);color:var(--tx);border:1px 
 <h2>予定表 <span class="mut" id="dashCalWeek"></span></h2><div class="cal" id="dashCal"></div>
 <h2>フラグ代表10銘柄</h2><div id="dashTop"></div>
 </section>
-<section id="tab-screen" class="tab"><h2>スクリーニング候補</h2><div id="capSection"></div>
+<section id="tab-screen" class="tab"><h2>スクリーニング候補</h2>
+<div class="subtabs" id="subtabs">
+<button data-sub="cap" class="on">投げ売り反転<span class="sub" id="subCapCnt"></span></button>
+<button data-sub="ig">点火前スコア<span class="sub" id="subIgCnt"></span></button>
+</div>
+<p class="mut" id="subNote" style="margin:4px 0 0"></p>
 <div class="controls"><input id="q" placeholder="ティッカー・社名検索" size="16">
 <select id="flt"><option value="">全候補</option>
 <option value="inflow">大口流入推定</option>
@@ -94,7 +107,7 @@ a{color:#6cb6ff}input,select{background:var(--card2);color:var(--tx);border:1px 
 <option value="ig70">点火前スコア70以上</option>
 <option value="flag">いずれかのフラグあり</option>
 <option value="earn14">決算14日以内</option></select>
-<select id="srt"><option value="ig">点火前スコア順</option><option value="earn">決算が近い順</option><option value="flag">フラグ数順</option></select>
+<select id="srt"><option value="cap">投げ売り反転優先</option><option value="ig">点火前スコア順</option><option value="earn">決算が近い順</option><option value="flag">フラグ数順</option></select>
 <span class="mut" id="cnt"></span></div>
 <p class="mut" style="margin:2px 0 8px">点火前スコア：<b>75以上</b> 優先してmoomoo確認（過去検証43.6%）／<b>65〜74</b> 要注目（37.8%）／<b>55未満</b> 参考程度（34.7%）※21営業日以内に+15%へ届いた割合。異常コール推定は確認優先度の上位30銘柄のみ自動取得（対象外・取得不可は明示）。</p>
 <div id="cands"></div>
@@ -209,8 +222,7 @@ function renderModal(state){
   if(!c){$("mTitle").textContent=state.ticker;$("mBody").innerHTML='<p class="mut">データなし</p>';}
   else{const m=c.metrics||{},ed=earnDays(c);
   $("mTitle").textContent=c.ticker+" "+(c.name||"");
-  const flags=[capBadge(c),m.inflowFlag?`<span class="badge hot">大口流入推定 ${m.inflowScore??""}</span>`:"",
-   callBadge(c),m.contraFlag?'<span class="badge hot">半導体逆行</span>':""].join("");
+  const flags=capBadge(c)+inflowBadge(c)+callBadge(c)+contraBadge(c);
   const ib=m.ignitionBasis||{};
   const ibLabels={compression:"ボラ圧縮",volume:"出来高の枯れ→膨張",relativeStrength:"相対強度ライン先行",pocketPivot:"ポケットピボット",absorption:"高値圏終値の吸収",floatShort:"浮動株・空売り残高"};
   const ibText=Object.keys(ibLabels).filter(k=>ib[k]!=null)
@@ -288,8 +300,13 @@ function capBasisText(c){const b=(c.metrics||{}).capitulationBasis;if(!b)return"
  pick(["daysSinceConfirm"],"点灯から ",v=>v+"営業日");
  if(b.note)parts.push(b.note);if(b.summary)parts.push(b.summary);
  return parts.join("・");}
-function capBadge(c){if(!capStage(c))return"";
+function capBadge(c){if(!capStage(c))return '<span class="badge none">投げ売り反転・該当なし</span>';
  return `<span class="badge ${capLit(c)?"cap":"capwait"}">投げ売り反転・${capLit(c)?"点灯":"確認待ち"}</span>`}
+function inflowBadge(c){const m=c.metrics||{};
+ return m.inflowFlag?`<span class="badge hot">大口流入推定・点灯 ${m.inflowScore??""}</span>`
+ :`<span class="badge none">大口流入推定・—${m.inflowScore!=null?" "+m.inflowScore:""}</span>`}
+function contraBadge(c){const m=c.metrics||{};
+ return m.contraFlag?'<span class="badge hot">半導体逆行・点灯</span>':'<span class="badge none">半導体逆行・—</span>'}
 function callInfo(c){const m=c.metrics||{},ca=m.callAuto||{};
  return {status:ca.status||(m.callFlag?"lit":null),ca,score:m.callScore}}
 function callBadge(c){const {status,score}=callInfo(c);
@@ -310,36 +327,45 @@ function callBasisText(c){const {status,ca}=callInfo(c);
  if(ca.callPutPremiumRatio!=null)parts.push("コール/プット比"+Number(ca.callPutPremiumRatio).toFixed(1));
  if(ca.note)parts.push(ca.note);
  return parts.join("・");}
-function renderCapSection(){
- const list=D.candidates.filter(c=>capStage(c))
-  .sort((a,b)=>(capLit(b)-capLit(a))||(((b.metrics||{}).ignitionScore||0)-((a.metrics||{}).ignitionScore||0)));
- if(!list.length){$("capSection").innerHTML="";return}
- const lit=list.filter(capLit).length,wait=list.length-lit;
- $("capSection").innerHTML=`<div class="capsec"><h3>投げ売り反転 <span class="mut">点灯中 ${lit}銘柄・確認待ち ${wait}銘柄</span></h3>`+
- list.map(c=>{const m=c.metrics||{};
-  return `<div class="toprow"><div style="min-width:0"><b class="tk clickable" data-cand="${esc(c.ticker)}">${esc(c.ticker)}</b> <span class="mut">${esc(c.name)}</span><br>${capBadge(c)}<span class="badge">点火前 ${m.ignitionScore??"—"}</span><br><span class="mut">${esc(capBasisText(c))}</span></div>
-  <div style="text-align:right;white-space:nowrap"><b>$${m.price??"—"}</b> <span class="${cls(m.changePct)}">${pct(m.changePct)}</span><br><a href="${moomooUrl(c.ticker)}" target="_blank" rel="noopener">moomoo</a></div></div>`}).join("")+
- `<p class="mut" style="margin:6px 0 0">大きく下げた銘柄の投げ売り（急落＋出来高急増）後、5営業日以内の高値圏終値／ポケットピボットで点灯する2段階フラグ。推定指標のため最終確認はmoomooで。</p></div>`;}
-function candCard(c){const m=c.metrics||{},ed=earnDays(c);
- const flags=[capBadge(c),m.inflowFlag?`<span class="badge hot">大口流入推定 ${m.inflowScore??""}</span>`:"",
-  callBadge(c),m.contraFlag?'<span class="badge hot">半導体逆行</span>':""].join("");
+function candCard(c,rank){const m=c.metrics||{},ed=earnDays(c);
+ const flags=capBadge(c)+inflowBadge(c)+callBadge(c)+contraBadge(c);
  const cond=[["評価Buy以上",m.ratingBuy],["2年内3倍超高値",m.cond3x],["1か月で2倍",m.condDoubleMonth],["1年で2倍",m.condDoubleYear],["3か月連続上昇",m.cond3MonthsUp]]
-  .filter(x=>x[1]).map(x=>`<span class="badge">${x[0]}</span>`).join("");
+  .map(x=>`<span class="badge ${x[1]?"":"off"}">${x[1]?"✓ ":""}${x[0]}</span>`).join("");
  const earn=c.nextEarningsDate?`<span class="badge ${ed<=7?"warn":ed<=14?"hot":""}">決算 ${c.nextEarningsDate}${c.earningsDateEstimated?"（推定）":""} ${esc(c.earningsTiming||"")}・あと${ed}日</span>
   EPS予想 ${c.earningsEpsEstimate??"—"}（前回実績 ${c.earningsPrevEpsActual??"—"}）／売上予想 ${money(c.earningsRevenueEstimate)}（前回 ${money(c.earningsPrevRevenueActual)}）`:"決算 未定／予測なし";
  const cb=callBasisText(c);
- return `<div class="card"><div class="row"><span><span class="tk clickable" data-cand="${esc(c.ticker)}">${esc(c.ticker)}</span> ${esc(c.name)}</span>
+ return `<div class="card cand" data-cand="${esc(c.ticker)}"><div class="row"><span><span class="rank">${rank}</span><span class="tk">${esc(c.ticker)}</span> ${esc(c.name)}</span>
  <span><b>$${m.price??"—"}</b> <span class="${cls(m.changePct)}">${pct(m.changePct)}</span></span></div>
  <div class="mut">${esc(c.sector||"")}・時価総額 ${money(m.marketCap)}・直近1週出来高 ${m.volumeWeekShares?Number(m.volumeWeekShares).toLocaleString():"—"}株</div>
  <div>点火前スコア <b>${m.ignitionScore??"—"}</b><div class="scorebar"><i style="width:${m.ignitionScore||0}%"></i></div></div>
- <div>${flags}${cond}</div>
- ${capStage(c)?`<div class="mut">${esc(capBasisText(c))}</div>`:""}
+ <div>${flags}</div>
+ <div>${cond}</div>
+ ${capStage(c)?`<div class="mut">投げ売り反転: ${esc(capBasisText(c))}</div>`:""}
  ${cb?`<div class="mut">異常コール根拠: ${esc(cb)}</div>`:""}
  <div style="margin-top:4px">${earn}</div>
  ${c.revenueSummary?`<div class="mut">${esc(c.revenueSummary)}</div>`:""}
- <div style="margin-top:6px;display:flex;gap:12px;align-items:center"><button class="detailbtn" data-cand="${esc(c.ticker)}">チャート・詳細</button><a href="${moomooUrl(c.ticker)}" target="_blank" rel="noopener">moomooで確認</a></div></div>`}
-function renderCands(){const q=$("q").value.toLowerCase(),f=$("flt").value,s=$("srt").value;
- let list=D.candidates.filter(c=>(!q||c.ticker.toLowerCase().includes(q)||(c.name||"").toLowerCase().includes(q)));
+ <div style="margin-top:6px;display:flex;gap:12px;align-items:center"><span class="mut">タップでチャート・詳細</span><a href="${moomooUrl(c.ticker)}" target="_blank" rel="noopener">moomooで確認</a></div></div>`}
+let curSub="cap";
+function capSort(a,b){const mof=c=>c.metrics||{};
+ return (capLit(b)-capLit(a))||(capStage(b)-capStage(a))
+  ||(((mof(b).ignitionScore||0))-((mof(a).ignitionScore||0)))}
+function renderSubCounts(){
+ const lit=D.candidates.filter(capLit).length;
+ const wait=D.candidates.filter(c=>capStage(c)&&!capLit(c)).length;
+ const ig75=D.candidates.filter(c=>((c.metrics||{}).ignitionScore||0)>=75).length;
+ const ig70=D.candidates.filter(c=>((c.metrics||{}).ignitionScore||0)>=70).length;
+ $("subCapCnt").textContent=`点灯 ${lit}・確認待ち ${wait}`;
+ $("subIgCnt").textContent=`75以上 ${ig75}・70以上 ${ig70}`;
+ $("subNote").textContent=curSub==="cap"
+  ?"大きく下げた銘柄の投げ売り（急落＋出来高急増）後、5営業日以内の高値圏終値／ポケットピボットで点灯する2段階フラグの対象銘柄。点灯・確認待ち優先で表示。推定指標のため最終確認はmoomooで。"
+  :"全候補を点火前スコア順に表示。75以上が優先確認、65〜74が要注目（下の凡例参照）。";
+ document.querySelectorAll("#subtabs button").forEach(b=>b.classList.toggle("on",b.dataset.sub===curSub));}
+function setSub(sub){curSub=sub;$("srt").value=sub==="cap"?"cap":"ig";renderCands()}
+document.querySelectorAll("#subtabs button").forEach(b=>b.addEventListener("click",()=>setSub(b.dataset.sub)));
+function renderCands(){renderSubCounts();
+ const q=$("q").value.toLowerCase(),f=$("flt").value,s=$("srt").value;
+ let list=D.candidates.filter(c=>(curSub!=="cap"||capStage(c))
+  &&(!q||c.ticker.toLowerCase().includes(q)||(c.name||"").toLowerCase().includes(q)));
  const mof=c=>c.metrics||{};
  if(f==="inflow")list=list.filter(c=>mof(c).inflowFlag);
  if(f==="call")list=list.filter(c=>["lit","confirmed"].includes(callInfo(c).status));
@@ -351,16 +377,19 @@ function renderCands(){const q=$("q").value.toLowerCase(),f=$("flt").value,s=$("
  if(f==="ig70")list=list.filter(c=>(mof(c).ignitionScore||0)>=70);
  if(f==="flag")list=list.filter(c=>(mof(c).flagCount||0)>0||capStage(c));
  if(f==="earn14")list=list.filter(c=>{const d=earnDays(c);return d!=null&&d>=0&&d<=14});
- list.sort((a,b)=>s==="earn"?((earnDays(a)??9999)-(earnDays(b)??9999)):s==="flag"?(((mof(b).flagCount||0)+(capLit(b)?1:0))-((mof(a).flagCount||0)+(capLit(a)?1:0))):((mof(b).ignitionScore||0)-(mof(a).ignitionScore||0)));
- $("cnt").textContent=list.length+"銘柄";$("cands").innerHTML=list.map(candCard).join("")||'<p class="mut">該当なし</p>';}
+ list.sort((a,b)=>s==="cap"?capSort(a,b):s==="earn"?((earnDays(a)??9999)-(earnDays(b)??9999)):s==="flag"?(((mof(b).flagCount||0)+(capLit(b)?1:0))-((mof(a).flagCount||0)+(capLit(a)?1:0))):((mof(b).ignitionScore||0)-(mof(a).ignitionScore||0)));
+ $("cnt").textContent=list.length+"銘柄";
+ $("cands").innerHTML=list.map((c,i)=>candCard(c,i+1)).join("")||'<p class="mut">該当なし</p>';}
 ["q","flt","srt"].forEach(id=>$(id).addEventListener("input",renderCands));
-document.addEventListener("click",e=>{const el=e.target.closest("[data-cand]");
+document.addEventListener("click",e=>{
+ if(e.target.closest("a,button,select,input,summary"))return;
+ const el=e.target.closest("[data-cand]");
  if(el)openModal({type:"cand",ticker:el.dataset.cand})});
 // 親ページ代表10銘柄
 function repCard(r,i){const c=D.candidates.find(x=>x.ticker===r.ticker);
  const ed=c?earnDays(c):null;
  const reasons=(r.reasons||[]).map(x=>`<span class="badge hot">${esc(x)}</span>`).join("");
- const cap=r.capitulationStage?`<span class="badge ${r.capitulationStage>=2?"cap":"capwait"}">投げ売り反転${r.capitulationStage>=2?"・点灯":"・確認待ち"}</span>`:(c?capBadge(c):"");
+ const cap=r.capitulationStage?`<span class="badge ${r.capitulationStage>=2?"cap":"capwait"}">投げ売り反転${r.capitulationStage>=2?"・点灯":"・確認待ち"}</span>`:(c&&capStage(c)?capBadge(c):"");
  const call=r.callStatus==="lit"?`<span class="badge hot">異常コール推定・点灯${r.callScore!=null?" "+r.callScore:""}</span>`
   :r.callStatus==="confirmed"?`<span class="badge hot">異常コール・新規買い確認</span>`:"";
  const earn=r.nextEarningsDate?`決算 ${r.nextEarningsDate}${ed!=null?"・あと"+ed+"日":""}`:"決算 未定";
@@ -372,7 +401,7 @@ function renderDash(){
  bindRows($("dashMacro"));bindRows($("dashSector"));
  renderCal();
  $("dashTop").innerHTML=(D.representatives||[]).slice(0,10).map(repCard).join("");}
-renderPeriodBars();renderDash();renderCapSection();renderCands();
+renderPeriodBars();renderDash();renderCands();
 // 検証（スクリーニングタブ内）
 function statRow(label,s){if(!s)return"";return `<tr><td>${label}</td><td>${s.n}</td><td>${s.hitRatePct?.toFixed(1)}%</td><td>${pct(s.medianRet21Pct,1)}</td><td>${pct(s.medianMaxGainPct,1)}</td><td>${pct(s.worstRet21Pct,1)}</td></tr>`}
 function hitList(title,list){return `<details class="card"><summary><b>${title}</b>（${list.length}件表示）</summary><table>
@@ -389,7 +418,8 @@ if(BT){const combo={inflow:"大口流入推定のみ",contra:"半導体逆行の
  (BT.ignition?hitList("点火前スコア ヒット上位",BT.ignition.hits||[])+hitList("点火前スコア 最悪の外れ",BT.ignition.worstMisses||[]):"");
 }else $("btBody").innerHTML='<p class="mut">検証結果なし</p>';
 const initTab=(location.hash||"").slice(1);
-if(initTab==="screen"||initTab==="bt")showTab("screen");
+if(initTab==="screen-ig"){showTab("screen");setSub("ig")}
+else if(initTab==="screen"||initTab==="screen-cap"||initTab==="bt")showTab("screen");
 else if(["dashboard","macro","sector","cal"].includes(initTab))showTab("dashboard");
 </script></body></html>
 """
