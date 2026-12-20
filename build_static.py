@@ -58,6 +58,8 @@ table{width:100%;border-collapse:collapse;font-size:12.5px}th,td{padding:5px 6px
 .badge{display:inline-block;background:var(--card2);border:1px solid var(--bd);border-radius:10px;padding:1px 7px;font-size:11px;margin:1px 2px 1px 0}
 .badge.hot{border-color:var(--acc);color:var(--acc)}.badge.warn{border-color:var(--dn);color:var(--dn)}
 .badge.cap{border-color:#b388ff;color:#cdb2ff;font-weight:700}.badge.capwait{border-color:#6cb6ff;color:#6cb6ff}
+.badge.watch{border-color:#2fbf71;color:#2fbf71;font-weight:700}
+.memo{border-left:3px solid #2fbf71;padding:2px 0 2px 8px;margin:4px 0}
 .capsec{border:1px solid #4a3a6b;border-radius:10px;padding:8px 10px;margin:10px 0;background:#1b1728}.capsec h3{margin:2px 0 6px}
 a{color:#6cb6ff}input,select{background:var(--card2);color:var(--tx);border:1px solid var(--bd);border-radius:6px;padding:7px;font-size:13px}
 .controls{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}.scorebar{height:6px;background:var(--card2);border-radius:3px;overflow:hidden;margin:4px 0}
@@ -105,6 +107,7 @@ a{color:#6cb6ff}input,select{background:var(--card2);color:var(--tx);border:1px 
 <p class="mut" id="subNote" style="margin:4px 0 0"></p>
 <div class="controls"><input id="q" placeholder="ティッカー・社名検索" size="16">
 <select id="flt"><option value="">全候補</option>
+<option value="watching">監視中（ウォッチリスト）</option>
 <option value="inflow">大口流入推定</option>
 <option value="call">異常コール推定・点灯</option>
 <option value="callconf">異常コール・新規買い確認</option>
@@ -269,7 +272,7 @@ function renderModal(state){
   if(!c){$("mTitle").textContent=state.ticker;$("mBody").innerHTML='<p class="mut">データなし</p>';}
   else{const m=c.metrics||{},ed=earnDays(c);
   $("mTitle").textContent=c.ticker+" "+(c.name||"");
-  const flags=capBadge(c)+inflowBadge(c)+callBadge(c)+contraBadge(c);
+  const flags=watchBadge(c)+capBadge(c)+inflowBadge(c)+callBadge(c)+contraBadge(c);
   const ib=m.ignitionBasis||{};
   const ibLabels={compression:"ボラ圧縮",volume:"出来高の枯れ→膨張",relativeStrength:"相対強度ライン先行",pocketPivot:"ポケットピボット",absorption:"高値圏終値の吸収",floatShort:"浮動株・空売り残高"};
   const ibText=Object.keys(ibLabels).filter(k=>ib[k]!=null)
@@ -284,6 +287,7 @@ function renderModal(state){
   <div class="period"></div>${candChart(c.ticker)}
   <div style="margin-top:8px">${flags}</div>
   <dl class="kv">
+  ${c.memo?`<dt>メモ</dt><dd>${esc(c.memo)}</dd>`:""}
   <dt>セクター</dt><dd>${esc(c.sector||"—")}・時価総額 ${money(m.marketCap)}・直近1週出来高 ${m.volumeWeekShares?Number(m.volumeWeekShares).toLocaleString():"—"}株</dd>
   <dt>点火前スコア</dt><dd><b>${m.ignitionScore??"—"}</b>${ibText?"（"+esc(ibText)+"）":""}</dd>
   <dt>大口流入推定</dt><dd>${esc(infText)}</dd>
@@ -374,8 +378,9 @@ function callBasisText(c){const {status,ca}=callInfo(c);
  if(ca.callPutPremiumRatio!=null)parts.push("コール/プット比"+Number(ca.callPutPremiumRatio).toFixed(1));
  if(ca.note)parts.push(ca.note);
  return parts.join("・");}
+function watchBadge(c){return c.status==="watching"?'<span class="badge watch">監視中</span>':""}
 function candCard(c,rank){const m=c.metrics||{},ed=earnDays(c);
- const flags=capBadge(c)+inflowBadge(c)+callBadge(c)+contraBadge(c);
+ const flags=watchBadge(c)+capBadge(c)+inflowBadge(c)+callBadge(c)+contraBadge(c);
  const cond=[["評価Buy以上",m.ratingBuy],["2年内3倍超高値",m.cond3x],["1か月で2倍",m.condDoubleMonth],["1年で2倍",m.condDoubleYear],["3か月連続上昇",m.cond3MonthsUp]]
   .map(x=>`<span class="badge ${x[1]?"":"off"}">${x[1]?"✓ ":""}${x[0]}</span>`).join("");
  const earn=c.nextEarningsDate?`<span class="badge ${ed<=7?"warn":ed<=14?"hot":""}">決算 ${c.nextEarningsDate}${c.earningsDateEstimated?"（推定）":""} ${esc(c.earningsTiming||"")}・あと${ed}日</span>
@@ -386,6 +391,7 @@ function candCard(c,rank){const m=c.metrics||{},ed=earnDays(c);
  <div class="mut">${esc(c.sector||"")}・時価総額 ${money(m.marketCap)}・直近1週出来高 ${m.volumeWeekShares?Number(m.volumeWeekShares).toLocaleString():"—"}株</div>
  <div>点火前スコア <b>${m.ignitionScore??"—"}</b><div class="scorebar"><i style="width:${m.ignitionScore||0}%"></i></div></div>
  <div>${flags}</div>
+ ${c.memo?`<div class="memo">${esc(c.memo)}</div>`:""}
  <div>${cond}</div>
  ${capStage(c)?`<div class="mut">投げ売り反転: ${esc(capBasisText(c))}</div>`:""}
  ${cb?`<div class="mut">異常コール根拠: ${esc(cb)}</div>`:""}
@@ -411,9 +417,10 @@ function setSub(sub){curSub=sub;$("srt").value=sub==="cap"?"cap":"ig";renderCand
 document.querySelectorAll("#subtabs button").forEach(b=>b.addEventListener("click",()=>setSub(b.dataset.sub)));
 function renderCands(){renderSubCounts();
  const q=$("q").value.toLowerCase(),f=$("flt").value,s=$("srt").value;
- let list=D.candidates.filter(c=>(curSub!=="cap"||capStage(c))
+ let list=D.candidates.filter(c=>(curSub!=="cap"||capStage(c)||f==="watching")
   &&(!q||c.ticker.toLowerCase().includes(q)||(c.name||"").toLowerCase().includes(q)));
  const mof=c=>c.metrics||{};
+ if(f==="watching")list=list.filter(c=>c.status==="watching");
  if(f==="inflow")list=list.filter(c=>mof(c).inflowFlag);
  if(f==="call")list=list.filter(c=>["lit","confirmed"].includes(callInfo(c).status));
  if(f==="callconf")list=list.filter(c=>callInfo(c).status==="confirmed");
@@ -440,7 +447,7 @@ function repCard(r,i){const c=D.candidates.find(x=>x.ticker===r.ticker);
  const call=r.callStatus==="lit"?`<span class="badge hot">異常コール推定・点灯${r.callScore!=null?" "+r.callScore:""}</span>`
   :r.callStatus==="confirmed"?`<span class="badge hot">異常コール・新規買い確認</span>`:"";
  const earn=r.nextEarningsDate?`決算 ${r.nextEarningsDate}${ed!=null?"・あと"+ed+"日":""}`:"決算 未定";
- return `<div class="toprow" data-cand="${esc(r.ticker)}"><div style="min-width:0;flex:1"><b>${i+1}. <span class="tk">${esc(r.ticker)}</span></b> <span class="mut">${esc(r.name||"")}</span><br>${cap}${call}${reasons}<br><span class="mut">${earn}</span></div>
+ return `<div class="toprow" data-cand="${esc(r.ticker)}"><div style="min-width:0;flex:1"><b>${i+1}. <span class="tk">${esc(r.ticker)}</span></b> <span class="mut">${esc(r.name||"")}</span><br>${c?watchBadge(c):""}${cap}${call}${reasons}<br><span class="mut">${earn}</span></div>
  <div style="text-align:right;white-space:nowrap"><b>$${r.price??"—"}</b> <span class="${cls(r.changePct)}">${pct(r.changePct)}</span><br><a href="${moomooUrl(r.ticker)}" target="_blank" rel="noopener">moomoo</a></div><span class="chev">›</span></div>`}
 function renderDash(){
  $("dashMacro").innerHTML=D.quotes.filter(q=>["macro","rate","reserve"].includes(q.grp)).map(q=>quoteRow(q,"quote")).join("");
@@ -521,7 +528,12 @@ def compact(data):
     for sd in dash.get("sectorDetails") or []:
         sd.pop("members", None)
     for c in dash.get("candidates") or []:
-        for k in ("memo", "status", "moomooChecked", "ratingSourceUrl",
+        if c.get("status") in (None, "candidate"):
+            c.pop("status", None)
+        if not c.get("memo"):
+            c.pop("memo", None)
+        for k in ("callNote", "callSourceUrl",
+                  "moomooChecked", "ratingSourceUrl",
                   "earningsSourceUrl", "revenueSourceUrl", "inflowSourceUrl",
                   "inflowNote", "floatShares", "shortInterestDate",
                   "shortPercentFloat", "shortRatio", "rating"):
@@ -536,6 +548,13 @@ def compact(data):
                     k: (v.get("score") if isinstance(v, dict) else v)
                     for k, v in ib.items() if k != "floatUnknown"
                 }
+            for k in ("turnoverPctPerDay", "high2yRatio", "checked", "passed"):
+                m.pop(k, None)
+            inf = m.get("inflowBasis")
+            if isinstance(inf, dict):
+                m["inflowBasis"] = {k: inf[k] for k in
+                    ("upDownDollarRatio", "cmf20", "ret20Pct", "drawdown60Pct")
+                    if k in inf}
             ca = m.get("callAuto")
             if isinstance(ca, dict) and ca.get("status") == "out_of_scope":
                 m["callAuto"] = {"status": "out_of_scope"}
