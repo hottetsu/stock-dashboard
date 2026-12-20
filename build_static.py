@@ -67,7 +67,11 @@ a{color:#6cb6ff}input,select{background:var(--card2);color:var(--tx);border:1px 
 </main>
 <script>
 const DATA=__DATA__;
+const MOOMOO_IDS=__MOOMOO_IDS__;
 const D=DATA.dashboard,BT=DATA.backtest;
+function moomooUrl(t){const id=MOOMOO_IDS[t];
+ return id?"https://www.moomoo.com/landing?scheme=ftmm%3A%2F%2Fquote%2FstockDetail%2F"+id+"%2F1"
+ :"https://www.moomoo.com/ja/stock/"+encodeURIComponent(t)+"-US"}
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const pct=(v,d=2)=>v==null?"—":(v>=0?"+":"")+Number(v).toFixed(d)+"%";
@@ -96,7 +100,8 @@ function quoteRow(q){const ch=q.unit==="pct"&&q.changePct!=null?(q.changePct>=0?
  const cc=q.changePct==null?"flat":q.changePct>=0?"up":"dn";
  return `<div class="qrow"><div class="qname"><div class="nm">${esc(q.name)}</div><div class="sym">${esc(q.symbol||"")}</div></div><div class="qspark">${lineSpark(q.symbol,q.changePct)}</div><div class="qval"><div class="pr">${fmtPrice(q)}</div><span class="ch ${cc}">${ch}</span></div></div>`}
 function cell(q){const ch=q.unit==="pct"&&q.changePct!=null?(q.changePct>=0?"+":"")+q.changePct.toFixed(2)+"pt":pct(q.changePct);
- return `<div class="cell"><div class="nm">${esc(q.name)}</div><div class="row"><span class="pr">${fmtPrice(q)}</span><span class="ch ${cls(q.changePct)}">${ch}</span></div>${spark(q.symbol)}${q.note?`<div class="mut">${esc(q.note)}</div>`:""}</div>`}
+ const link=q.grp==="sectorTop"?`<div><a href="${moomooUrl(q.symbol)}" target="_blank" rel="noopener">moomoo</a></div>`:"";
+ return `<div class="cell"><div class="nm">${esc(q.name)}</div><div class="row"><span class="pr">${fmtPrice(q)}</span><span class="ch ${cls(q.changePct)}">${ch}</span></div>${spark(q.symbol)}${q.note?`<div class="mut">${esc(q.note)}</div>`:""}${link}</div>`}
 function showTab(name){document.querySelectorAll(".tab").forEach(el=>el.classList.toggle("on",el.id==="tab-"+name));
  document.querySelectorAll("#tabs button").forEach(b=>b.classList.toggle("on",b.dataset.tab===name));
  if(location.hash!=="#"+name)history.replaceState(null,"","#"+name);window.scrollTo(0,0)}
@@ -145,7 +150,7 @@ function candCard(c){const m=c.metrics||{},ed=earnDays(c);
  <div>点火前スコア <b>${m.ignitionScore??"—"}</b><div class="scorebar"><i style="width:${m.ignitionScore||0}%"></i></div></div>
  <div>${flags}${cond}</div><div style="margin-top:4px">${earn}</div>
  ${c.revenueSummary?`<div class="mut">${esc(c.revenueSummary)}</div>`:""}
- <div><a href="https://www.moomoo.com/ja/stock/${encodeURIComponent(c.ticker)}-US" target="_blank" rel="noopener">moomooで確認</a></div></div>`}
+ <div><a href="${moomooUrl(c.ticker)}" target="_blank" rel="noopener">moomooで確認</a></div></div>`}
 function renderCands(){const q=$("q").value.toLowerCase(),f=$("flt").value,s=$("srt").value;
  let list=D.candidates.filter(c=>(!q||c.ticker.toLowerCase().includes(q)||(c.name||"").toLowerCase().includes(q)));
  if(f==="ig70")list=list.filter(c=>(c.metrics?.ignitionScore||0)>=70);
@@ -160,7 +165,7 @@ function topCard(c,i){const m=c.metrics||{},ed=earnDays(c);
   .map(x=>`<span class="badge hot">${esc(x)}</span>`).join("");
  const earn=c.nextEarningsDate?`決算 ${c.nextEarningsDate}${c.earningsDateEstimated?"（推定）":""}・あと${ed}日`:"決算 未定";
  return `<div class="toprow"><div style="min-width:0"><b>${i+1}. ${esc(c.ticker)}</b> <span class="mut">${esc(c.name)}</span><br>${reasons}<br><span class="mut">${earn}</span></div>
- <div style="text-align:right;white-space:nowrap"><b>$${m.price??"—"}</b> <span class="${cls(m.changePct)}">${pct(m.changePct)}</span><br><a href="https://www.moomoo.com/ja/stock/${encodeURIComponent(c.ticker)}-US" target="_blank" rel="noopener">moomoo</a></div></div>`}
+ <div style="text-align:right;white-space:nowrap"><b>$${m.price??"—"}</b> <span class="${cls(m.changePct)}">${pct(m.changePct)}</span><br><a href="${moomooUrl(c.ticker)}" target="_blank" rel="noopener">moomoo</a></div></div>`}
 $("dashTop").innerHTML=D.candidates.slice()
  .sort((a,b)=>(((b.metrics?.ignitionScore||0)+(b.metrics?.flagCount||0)*5)-((a.metrics?.ignitionScore||0)+(a.metrics?.flagCount||0)*5)))
  .slice(0,10).map(topCard).join("");
@@ -186,7 +191,9 @@ if(BT){const combo={inflow:"大口流入推定のみ",contra:"半導体逆行の
 
 def main():
     data = (base / "data.json").read_text(encoding="utf-8").replace("</", "<\\/")
-    html = TEMPLATE.replace("__DATA__", data)
+    ids_path = base / "moomoo_ids.json"
+    ids = ids_path.read_text(encoding="utf-8") if ids_path.exists() else "{}"
+    html = TEMPLATE.replace("__DATA__", data).replace("__MOOMOO_IDS__", ids)
     (base / "index.html").write_text(html, encoding="utf-8")
     print("index.html", len(html.encode()))
 
