@@ -15,8 +15,18 @@ h1{font-size:17px;margin:0}h2{font-size:16px;margin:22px 0 8px}h3{font-size:14px
 nav{display:flex;gap:6px;overflow-x:auto;margin-top:8px;padding-bottom:2px}nav button{color:var(--tx);background:var(--card2);border:1px solid var(--bd);padding:8px 13px;border-radius:16px;white-space:nowrap;font-size:13.5px;min-height:38px;cursor:pointer}nav button.on{background:var(--acc);color:#141a22;font-weight:700;border-color:var(--acc)}
 .tab{display:none}.tab.on{display:block}
 .compact .cell{padding:5px 7px}.compact .cell .pr{font-size:14px}.compact svg{height:22px}.compact .cell .nm{font-size:11px}
-#tab-dashboard h2{margin:14px 0 6px;font-size:15px}.cal.compact .cell{min-height:56px;padding:5px 7px}.cal.compact .ev{font-size:11px}
-.toprow{display:flex;justify-content:space-between;gap:8px;align-items:center;background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:6px 9px;margin:5px 0}
+#tab-dashboard h2{margin:12px 0 5px;font-size:15px}.cal.compact .cell{min-height:48px;padding:4px 7px}.cal.compact .ev{font-size:11px}
+.qlist{background:var(--card);border:1px solid var(--bd);border-radius:10px;overflow:hidden}
+.qrow{display:grid;grid-template-columns:minmax(0,1fr) 68px 84px;align-items:center;gap:8px;padding:4px 10px;border-bottom:1px solid var(--bd);min-height:38px}
+.qrow:last-child{border-bottom:none}
+.qname{min-width:0}.qname .nm{font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.qname .sym{font-size:10.5px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.qspark svg{width:68px;height:24px;margin:0}
+.qval{text-align:right}.qval .pr{font-size:14.5px;font-weight:700;line-height:1.15}
+.qval .ch{display:inline-block;font-size:11px;font-weight:700;color:#fff;border-radius:5px;padding:0 5px;line-height:1.5;min-width:52px;text-align:center}
+.qval .ch.up{background:var(--up)}.qval .ch.dn{background:var(--dn)}.qval .ch.flat{background:#5b6b7d}
+@media(min-width:700px){.qlist{display:grid;grid-template-columns:1fr 1fr}.qrow:nth-child(odd){border-right:1px solid var(--bd)}}
+.toprow{display:flex;justify-content:space-between;gap:8px;align-items:center;background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:5px 9px;margin:4px 0}
 main{max-width:1100px;margin:0 auto;padding:0 10px 40px}.mut{color:var(--mut);font-size:12px}.up{color:var(--up)}.dn{color:var(--dn)}
 .grid{display:grid;grid-template-columns:repeat(2,1fr);gap:6px}@media(min-width:700px){.grid{grid-template-columns:repeat(4,1fr)}}
 .cell{background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:7px 8px;min-width:0}
@@ -39,10 +49,10 @@ a{color:#6cb6ff}input,select{background:var(--card2);color:var(--tx);border:1px 
 <nav id="tabs"><button data-tab="dashboard" class="on">ダッシュボード</button><button data-tab="macro">マクロ</button><button data-tab="sector">セクター</button><button data-tab="cal">予定表</button><button data-tab="screen">スクリーニング</button><button data-tab="bt">フラグ検証</button></nav></header>
 <main>
 <section id="tab-dashboard" class="tab on">
-<h2>マクロ・金利・準備預金</h2><div class="grid compact" id="dashMacro"></div>
-<h2>セクター</h2><div class="grid compact" id="dashSector"></div>
+<h2>マクロ・金利・準備預金</h2><div class="qlist" id="dashMacro"></div>
+<h2>セクター</h2><div class="qlist" id="dashSector"></div>
 <h2>予定表 <span class="mut" id="dashCalWeek"></span></h2><div class="cal compact" id="dashCal"></div>
-<h2>フラグ代表10銘柄</h2><p class="mut">点火前スコアに攻め時フラグ1つにつき+5を加算した順位の上位10銘柄</p><div id="dashTop"></div>
+<h2>フラグ代表10銘柄</h2><div id="dashTop"></div>
 </section>
 <section id="tab-macro" class="tab"><h2>マクロ・金利・準備預金</h2><div class="grid" id="macroGrid"></div><p class="mut" id="reserveNote"></p></section>
 <section id="tab-sector" class="tab"><h2>セクター</h2><div class="grid" id="sectorGrid"></div><div id="sectorTop"></div></section>
@@ -74,6 +84,17 @@ function spark(sym){
   else out+=`<circle cx="${x}" cy="${y(p.close)}" r="1.4" fill="#6cb6ff"/>`;});
  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${out}</svg>`;
 }
+function lineSpark(sym,ch){
+ const s=(D.series[sym]||[]).slice(-30).filter(p=>p.close!=null);
+ if(s.length<2)return '<svg viewBox="0 0 68 24"><line x1="2" y1="12" x2="66" y2="12" stroke="#5b6b7d" stroke-dasharray="3 3"/></svg>';
+ const vals=s.map(p=>p.close),mn=Math.min(...vals),mx=Math.max(...vals),rg=(mx-mn)||1,W=68,H=24;
+ const pts=s.map((p,i)=>`${(i/(s.length-1)*W).toFixed(1)},${(H-2-((p.close-mn)/rg)*(H-4)).toFixed(1)}`).join(" ");
+ const c=(ch==null?vals[vals.length-1]>=vals[0]:ch>=0)?"#2fbf71":"#e5534b";
+ return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><polygon points="0,${H} ${pts} ${W},${H}" fill="${c}" opacity="0.14"/><polyline points="${pts}" fill="none" stroke="${c}" stroke-width="1.6" stroke-linejoin="round"/></svg>`;
+}
+function quoteRow(q){const ch=q.unit==="pct"&&q.changePct!=null?(q.changePct>=0?"+":"")+q.changePct.toFixed(2)+"pt":pct(q.changePct);
+ const cc=q.changePct==null?"flat":q.changePct>=0?"up":"dn";
+ return `<div class="qrow"><div class="qname"><div class="nm">${esc(q.name)}</div><div class="sym">${esc(q.symbol||"")}</div></div><div class="qspark">${lineSpark(q.symbol,q.changePct)}</div><div class="qval"><div class="pr">${fmtPrice(q)}</div><span class="ch ${cc}">${ch}</span></div></div>`}
 function cell(q){const ch=q.unit==="pct"&&q.changePct!=null?(q.changePct>=0?"+":"")+q.changePct.toFixed(2)+"pt":pct(q.changePct);
  return `<div class="cell"><div class="nm">${esc(q.name)}</div><div class="row"><span class="pr">${fmtPrice(q)}</span><span class="ch ${cls(q.changePct)}">${ch}</span></div>${spark(q.symbol)}${q.note?`<div class="mut">${esc(q.note)}</div>`:""}</div>`}
 function showTab(name){document.querySelectorAll(".tab").forEach(el=>el.classList.toggle("on",el.id==="tab-"+name));
@@ -81,9 +102,11 @@ function showTab(name){document.querySelectorAll(".tab").forEach(el=>el.classLis
  if(location.hash!=="#"+name)history.replaceState(null,"","#"+name);window.scrollTo(0,0)}
 document.querySelectorAll("#tabs button").forEach(b=>b.addEventListener("click",()=>showTab(b.dataset.tab)));
 $("gen").textContent="更新: "+new Date(DATA.generatedAt).toLocaleString("ja-JP")+"（静的版）";
-$("dashMacro").innerHTML=$("macroGrid").innerHTML=D.quotes.filter(q=>["macro","rate","reserve"].includes(q.grp)).map(cell).join("");
+$("dashMacro").innerHTML=D.quotes.filter(q=>["macro","rate","reserve"].includes(q.grp)).map(quoteRow).join("");
+$("macroGrid").innerHTML=D.quotes.filter(q=>["macro","rate","reserve"].includes(q.grp)).map(cell).join("");
 $("reserveNote").textContent=D.reserveNote||"";
-$("dashSector").innerHTML=$("sectorGrid").innerHTML=D.quotes.filter(q=>q.grp==="sectorEtf").map(cell).join("");
+$("dashSector").innerHTML=D.quotes.filter(q=>q.grp==="sectorEtf").map(quoteRow).join("");
+$("sectorGrid").innerHTML=D.quotes.filter(q=>q.grp==="sectorEtf").map(cell).join("");
 const sectors=[...new Set(D.quotes.filter(q=>q.grp==="sectorTop").map(q=>q.sector))];
 $("sectorTop").innerHTML=sectors.map(sec=>`<h3>${esc(sec)} 上位</h3><div class="grid">`+
  D.quotes.filter(q=>q.grp==="sectorTop"&&q.sector===sec).slice(0,3).map(cell).join("")+"</div>").join("");
