@@ -7,7 +7,11 @@
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font-family:-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;font-size:14px;line-height:1.45}
 header{position:sticky;top:0;background:rgba(15,20,27,.95);padding:10px 12px;border-bottom:1px solid var(--bd);z-index:5}
 h1{font-size:17px;margin:0}h2{font-size:16px;margin:22px 0 8px}h3{font-size:14px;margin:14px 0 6px}
-nav{display:flex;gap:6px;overflow-x:auto;margin-top:8px}nav a{color:var(--tx);text-decoration:none;background:var(--card2);padding:5px 10px;border-radius:14px;white-space:nowrap;font-size:13px}
+nav{display:flex;gap:6px;overflow-x:auto;margin-top:8px;padding-bottom:2px}nav button{color:var(--tx);background:var(--card2);border:1px solid var(--bd);padding:8px 13px;border-radius:16px;white-space:nowrap;font-size:13.5px;min-height:38px;cursor:pointer}nav button.on{background:var(--acc);color:#141a22;font-weight:700;border-color:var(--acc)}
+.tab{display:none}.tab.on{display:block}
+.compact .cell{padding:5px 7px}.compact .cell .pr{font-size:14px}.compact svg{height:22px}.compact .cell .nm{font-size:11px}
+#tab-dashboard h2{margin:14px 0 6px;font-size:15px}.cal.compact .cell{min-height:56px;padding:5px 7px}.cal.compact .ev{font-size:11px}
+.toprow{display:flex;justify-content:space-between;gap:8px;align-items:center;background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:6px 9px;margin:5px 0}
 main{max-width:1100px;margin:0 auto;padding:0 10px 40px}.mut{color:var(--mut);font-size:12px}.up{color:var(--up)}.dn{color:var(--dn)}
 .grid{display:grid;grid-template-columns:repeat(2,1fr);gap:6px}@media(min-width:700px){.grid{grid-template-columns:repeat(4,1fr)}}
 .cell{background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:7px 8px;min-width:0}
@@ -27,17 +31,23 @@ a{color:#6cb6ff}input,select{background:var(--card2);color:var(--tx);border:1px 
 .tk{font-weight:800;font-size:15px}.row{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
 </style></head><body>
 <header><h1>株スクリーニング・ダッシュボード</h1><div class="mut" id="gen"></div>
-<nav><a href="#macro">マクロ</a><a href="#sector">セクター</a><a href="#cal">予定表</a><a href="#screen">スクリーニング</a><a href="#bt">フラグ検証</a></nav></header>
+<nav id="tabs"><button data-tab="dashboard" class="on">ダッシュボード</button><button data-tab="macro">マクロ</button><button data-tab="sector">セクター</button><button data-tab="cal">予定表</button><button data-tab="screen">スクリーニング</button><button data-tab="bt">フラグ検証</button></nav></header>
 <main>
-<section id="macro"><h2>マクロ・金利・準備預金</h2><div class="grid" id="macroGrid"></div><p class="mut" id="reserveNote"></p></section>
-<section id="sector"><h2>セクター</h2><div class="grid" id="sectorGrid"></div><div id="sectorTop"></div></section>
-<section id="cal"><h2>予定表 <span class="mut" id="calWeek"></span></h2><div class="cal" id="calGrid"></div><div id="calDetail"></div></section>
-<section id="screen"><h2>スクリーニング候補</h2>
+<section id="tab-dashboard" class="tab on">
+<h2>マクロ・金利・準備預金</h2><div class="grid compact" id="dashMacro"></div>
+<h2>セクター</h2><div class="grid compact" id="dashSector"></div>
+<h2>予定表 <span class="mut" id="dashCalWeek"></span></h2><div class="cal compact" id="dashCal"></div>
+<h2>フラグ代表10銘柄</h2><p class="mut">点火前スコアに攻め時フラグ1つにつき+5を加算した順位の上位10銘柄</p><div id="dashTop"></div>
+</section>
+<section id="tab-macro" class="tab"><h2>マクロ・金利・準備預金</h2><div class="grid" id="macroGrid"></div><p class="mut" id="reserveNote"></p></section>
+<section id="tab-sector" class="tab"><h2>セクター</h2><div class="grid" id="sectorGrid"></div><div id="sectorTop"></div></section>
+<section id="tab-cal" class="tab"><h2>予定表 <span class="mut" id="calWeek"></span></h2><div class="cal" id="calGrid"></div><div id="calDetail"></div></section>
+<section id="tab-screen" class="tab"><h2>スクリーニング候補</h2>
 <div class="controls"><input id="q" placeholder="ティッカー・社名検索" size="16">
 <select id="flt"><option value="">全候補</option><option value="ig70">点火前スコア70以上</option><option value="flag">攻め時フラグあり</option><option value="earn14">決算14日以内</option></select>
 <select id="srt"><option value="ig">点火前スコア順</option><option value="earn">決算が近い順</option><option value="flag">フラグ数順</option></select>
 <span class="mut" id="cnt"></span></div><div id="cands"></div></section>
-<section id="bt"><h2>フラグ検証</h2><div id="btBody"></div></section>
+<section id="tab-bt" class="tab"><h2>フラグ検証</h2><div id="btBody"></div></section>
 <p class="mut">読み取り専用の静的版です。指数は連動ETF、恐怖指数はVIX短期先物ETF（VIXY）で代替。フラグ・スコアは推定／代替指標であり、最終確認はmoomooで行ってください。投資助言ではありません。</p>
 </main>
 <script>
@@ -61,15 +71,19 @@ function spark(sym){
 }
 function cell(q){const ch=q.unit==="pct"&&q.changePct!=null?(q.changePct>=0?"+":"")+q.changePct.toFixed(2)+"pt":pct(q.changePct);
  return `<div class="cell"><div class="nm">${esc(q.name)}</div><div class="row"><span class="pr">${fmtPrice(q)}</span><span class="ch ${cls(q.changePct)}">${ch}</span></div>${spark(q.symbol)}${q.note?`<div class="mut">${esc(q.note)}</div>`:""}</div>`}
+function showTab(name){document.querySelectorAll(".tab").forEach(el=>el.classList.toggle("on",el.id==="tab-"+name));
+ document.querySelectorAll("#tabs button").forEach(b=>b.classList.toggle("on",b.dataset.tab===name));
+ if(location.hash!=="#"+name)history.replaceState(null,"","#"+name);window.scrollTo(0,0)}
+document.querySelectorAll("#tabs button").forEach(b=>b.addEventListener("click",()=>showTab(b.dataset.tab)));
 $("gen").textContent="更新: "+new Date(DATA.generatedAt).toLocaleString("ja-JP")+"（静的版）";
-$("macroGrid").innerHTML=D.quotes.filter(q=>["macro","rate","reserve"].includes(q.grp)).map(cell).join("");
+$("dashMacro").innerHTML=$("macroGrid").innerHTML=D.quotes.filter(q=>["macro","rate","reserve"].includes(q.grp)).map(cell).join("");
 $("reserveNote").textContent=D.reserveNote||"";
-$("sectorGrid").innerHTML=D.quotes.filter(q=>q.grp==="sectorEtf").map(cell).join("");
+$("dashSector").innerHTML=$("sectorGrid").innerHTML=D.quotes.filter(q=>q.grp==="sectorEtf").map(cell).join("");
 const sectors=[...new Set(D.quotes.filter(q=>q.grp==="sectorTop").map(q=>q.sector))];
 $("sectorTop").innerHTML=sectors.map(sec=>`<h3>${esc(sec)} 上位</h3><div class="grid">`+
  D.quotes.filter(q=>q.grp==="sectorTop"&&q.sector===sec).slice(0,3).map(cell).join("")+"</div>").join("");
 // 予定表
-$("calWeek").textContent=D.calendarWeek||"";
+$("dashCalWeek").textContent=$("calWeek").textContent=D.calendarWeek||"";
 const notes=[...D.calendarDayNotes].sort((a,b)=>a.date.localeCompare(b.date));
 const wd="日月火水木金土";
 function dayLabel(ds){const d=new Date(ds+"T00:00:00");return `${d.getMonth()+1}/${d.getDate()}（${wd[d.getDay()]}）`}
@@ -79,7 +93,7 @@ for(let r=0;r<7;r++){for(const c of[0,1]){const n=notes[c*7+r];if(!n){calHtml+='
  const es=evs(n.date).slice().sort((a,b)=>(b.importance==="高")-(a.importance==="高")).slice(0,3);
  calHtml+=`<div class="cell"><div class="dt">${dayLabel(n.date)}</div>`+
   (es.length?es.map(e=>`<div class="ev">${e.importance==="高"?'<span class="star">★</span>':""}${esc(e.title)}</div>`).join(""):'<div class="ev mut">主な予定なし</div>')+"</div>";}}
-$("calGrid").innerHTML=calHtml;
+$("calGrid").innerHTML=calHtml;$("dashCal").innerHTML=calHtml;
 $("calDetail").innerHTML=notes.map(n=>`<details class="card"><summary><b>${dayLabel(n.date)}</b> <span class="mut">${evs(n.date).length}件</span></summary>`+
  evs(n.date).map(e=>`<div style="margin:8px 0"><b>${esc(e.timeJst||"")} ${esc(e.title)}</b> ${e.importance==="高"?'<span class="star">★</span>':""}<br>
  <span class="mut">市場予想:</span> ${esc(e.consensus||"市場予想なし")}　<span class="mut">影響範囲:</span> ${esc(e.impactScope||"—")}<br>
@@ -112,6 +126,18 @@ function renderCands(){const q=$("q").value.toLowerCase(),f=$("flt").value,s=$("
  list.sort((a,b)=>s==="earn"?((earnDays(a)??9999)-(earnDays(b)??9999)):s==="flag"?((b.metrics?.flagCount||0)-(a.metrics?.flagCount||0)):((b.metrics?.ignitionScore||0)-(a.metrics?.ignitionScore||0)));
  $("cnt").textContent=list.length+"銘柄";$("cands").innerHTML=list.map(candCard).join("")||'<p class="mut">該当なし</p>';}
 ["q","flt","srt"].forEach(id=>$(id).addEventListener("input",renderCands));renderCands();
+// 親ページ代表10銘柄
+function topCard(c,i){const m=c.metrics||{},ed=earnDays(c);
+ const reasons=[`点火前 ${m.ignitionScore??"—"}`,m.inflowFlag?`大口流入推定 ${m.inflowScore??""}`:"",m.callFlag?"異常コール推定":"",m.contraFlag?"半導体逆行":""].filter(Boolean)
+  .map(x=>`<span class="badge hot">${esc(x)}</span>`).join("");
+ const earn=c.nextEarningsDate?`決算 ${c.nextEarningsDate}${c.earningsDateEstimated?"（推定）":""}・あと${ed}日`:"決算 未定";
+ return `<div class="toprow"><div style="min-width:0"><b>${i+1}. ${esc(c.ticker)}</b> <span class="mut">${esc(c.name)}</span><br>${reasons}<br><span class="mut">${earn}</span></div>
+ <div style="text-align:right;white-space:nowrap"><b>$${m.price??"—"}</b> <span class="${cls(m.changePct)}">${pct(m.changePct)}</span><br><a href="https://www.moomoo.com/ja/stock/${encodeURIComponent(c.ticker)}-US" target="_blank" rel="noopener">moomoo</a></div></div>`}
+$("dashTop").innerHTML=D.candidates.slice()
+ .sort((a,b)=>(((b.metrics?.ignitionScore||0)+(b.metrics?.flagCount||0)*5)-((a.metrics?.ignitionScore||0)+(a.metrics?.flagCount||0)*5)))
+ .slice(0,10).map(topCard).join("");
+const initTab=(location.hash||"").slice(1);
+if(["dashboard","macro","sector","cal","screen","bt"].includes(initTab))showTab(initTab);
 // 検証
 function statRow(label,s){if(!s)return"";return `<tr><td>${label}</td><td>${s.n}</td><td>${s.hitRatePct?.toFixed(1)}%</td><td>${pct(s.medianRet21Pct,1)}</td><td>${pct(s.medianMaxGainPct,1)}</td><td>${pct(s.worstRet21Pct,1)}</td></tr>`}
 function hitList(title,list,scoreKey){return `<details class="card"><summary><b>${title}</b>（${list.length}件表示）</summary><table>
