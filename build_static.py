@@ -4,9 +4,9 @@
 タブは「ダッシュボード」「スクリーニング」の2つ。
 ダッシュボードのハイライト項目・予定表の日付をクリックすると詳細モーダルが開く。
 チャート期間はデフォルト3か月、1か月・12か月を選択可で画面内連動。
-ローソク足は右価格軸（5目盛り）・下日付軸・軸線・横グリッド線付き、
-ハイライト線チャートは右価格3目盛り・下日付3目盛り・軸線付きで、
-期間変化は日付軸の右端に表示する。
+軸は詳細モーダルのローソク足だけ（右価格軸5目盛り・下日付軸・軸線・横グリッド線）。
+ハイライトの簡易線チャートは軸なしで、期間変化はチャートの右に表示する。
+フラグ代表10銘柄は行全体クリックで銘柄詳細モーダルが開く（右端に›）。
 埋め込み時に series を配列形式へ圧縮し、不要フィールドを落としてサイズを抑える。
 """
 import copy
@@ -32,11 +32,14 @@ main{max-width:1100px;margin:0 auto;padding:0 10px 40px}.mut{color:var(--mut);fo
 .period button{color:var(--tx);background:var(--card2);border:1px solid var(--bd);padding:6px 14px;border-radius:14px;font-size:13px;min-height:34px;cursor:pointer}
 .period button.on{background:var(--acc);color:#141a22;font-weight:700;border-color:var(--acc)}
 .qlist{background:var(--card);border:1px solid var(--bd);border-radius:10px;overflow:hidden}
-.qrow{display:grid;grid-template-columns:minmax(0,1fr) 104px 80px;align-items:center;gap:6px;padding:3px 8px;border-bottom:1px solid var(--bd);min-height:46px;cursor:pointer}
+.qrow{display:grid;grid-template-columns:minmax(0,1fr) 118px 80px;align-items:center;gap:6px;padding:4px 8px;border-bottom:1px solid var(--bd);min-height:42px;cursor:pointer}
 .qrow:last-child{border-bottom:none}.qrow:active{background:var(--card2)}
 .qname{min-width:0}.qname .nm{font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .qname .sym{font-size:10.5px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.qspark svg{width:104px;height:40px;display:block}
+.qspark{display:flex;align-items:center;justify-content:flex-end;gap:6px}
+.qspark svg{width:66px;height:28px;display:block;flex:none}
+.qspark .pc{font-size:11px;font-weight:700;min-width:42px;text-align:right;white-space:nowrap}
+.qspark .pc.mut{font-weight:400}
 .qval{text-align:right}.qval .pr{font-size:14.5px;font-weight:700;line-height:1.15}
 .qval .ch{display:inline-block;font-size:11px;font-weight:700;color:#fff;border-radius:5px;padding:0 5px;line-height:1.5;min-width:52px;text-align:center}
 .qval .ch.up{background:var(--up)}.qval .ch.dn{background:var(--dn)}.qval .ch.flat{background:#5b6b7d}
@@ -46,7 +49,9 @@ main{max-width:1100px;margin:0 auto;padding:0 10px 40px}.mut{color:var(--mut);fo
 .cal .cell:active{background:var(--card2)}
 .cal .dt{font-weight:700;font-size:13px}.ev{font-size:11.5px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .star{color:var(--acc)}
-.toprow{display:flex;justify-content:space-between;gap:8px;align-items:center;background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:6px 10px;margin:4px 0}
+.toprow{display:flex;justify-content:space-between;gap:8px;align-items:center;background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:6px 10px;margin:4px 0;cursor:pointer}
+.toprow:active{background:var(--card2)}
+.toprow .chev{color:var(--mut);font-size:20px;line-height:1;flex:none}
 .card{background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:9px 10px;margin:6px 0}
 details.card summary{cursor:pointer}
 table{width:100%;border-collapse:collapse;font-size:12.5px}th,td{padding:5px 6px;border-bottom:1px solid var(--bd);text-align:right}th:first-child,td:first-child{text-align:left}
@@ -65,7 +70,7 @@ a{color:#6cb6ff}input,select{background:var(--card2);color:var(--tx);border:1px 
 .mhead h3{margin:0;font-size:17px}
 .mclose{background:var(--card2);color:var(--tx);border:1px solid var(--bd);border-radius:50%;width:36px;height:36px;font-size:16px;cursor:pointer;flex:none}
 .bigchart svg{width:100%;height:auto;display:block}
-.mrow{display:grid;grid-template-columns:minmax(0,1fr) 104px 88px;align-items:center;gap:6px;padding:3px 2px;border-bottom:1px solid var(--bd);cursor:pointer}
+.mrow{display:grid;grid-template-columns:minmax(0,1fr) 118px 88px;align-items:center;gap:6px;padding:4px 2px;border-bottom:1px solid var(--bd);cursor:pointer}
 .mrow:last-child{border-bottom:none}
 .mback{background:var(--card2);color:var(--tx);border:1px solid var(--bd);border-radius:16px;min-height:36px;padding:0 14px;font-size:13px;cursor:pointer;flex:none;display:none}
 .mback.on{display:block}
@@ -157,25 +162,18 @@ function fmtAxis(v,unit){
 function fmtDateAxis(ds,withYear){
  const p=String(ds||"").split("-");if(p.length<3)return ds||"";
  return (withYear?p[0].slice(2)+"/":"")+Number(p[1])+"/"+Number(p[2]);}
-// ハイライト線チャート: 右価格3目盛り（高値・中値・安値）・下日付3目盛り（開始・中間・終了）・軸線、
-// 期間変化は日付軸の右端
+// ハイライト簡易線チャート: 軸なしの小さい線チャート。期間変化はチャートの右に表示
+// （軸は詳細モーダルのローソク足だけ）
 function lineSpark(sym,ch,unit){
  const s=seriesPts(sym).filter(p=>p.close!=null);
- const W=104,H=40,PW=60,PT=3,PB=27;
- if(s.length<2)return `<svg viewBox="0 0 ${W} ${H}"><line x1="1" y1="${(PT+PB)/2}" x2="${PW}" y2="${(PT+PB)/2}" stroke="#5b6b7d" stroke-dasharray="3 3"/><line x1="1" y1="${PB}" x2="${PW}" y2="${PB}" stroke="#3a4759"/><line x1="${PW}" y1="${PT}" x2="${PW}" y2="${PB}" stroke="#3a4759"/><text x="${PW+3}" y="${(PT+PB)/2+3}" font-size="8" fill="#93a3b5">履歴蓄積中</text></svg>`;
+ const W=66,H=28,PT=3,PB=25;
+ if(s.length<2)return `<svg viewBox="0 0 ${W} ${H}"><line x1="1" y1="${(PT+PB)/2}" x2="${W-1}" y2="${(PT+PB)/2}" stroke="#5b6b7d" stroke-dasharray="3 3"/></svg><span class="pc mut">履歴蓄積中</span>`;
  const vals=s.map(p=>p.close),mn=Math.min(...vals),mx=Math.max(...vals),rg=(mx-mn)||1;
  const y=v=>PB-((v-mn)/rg)*(PB-PT);
- const pts=s.map((p,i)=>`${(1+i/(s.length-1)*(PW-2)).toFixed(1)},${y(p.close).toFixed(1)}`).join(" ");
+ const pts=s.map((p,i)=>`${(1+i/(s.length-1)*(W-2)).toFixed(1)},${y(p.close).toFixed(1)}`).join(" ");
  const c=(ch==null?vals[vals.length-1]>=vals[0]:ch>=0)?"#2fbf71":"#e5534b";
  const pc=(vals[vals.length-1]/vals[0]-1)*100;
- const ticks=[mx,(mx+mn)/2,mn].map(v=>
-  `<line x1="1" y1="${y(v).toFixed(1)}" x2="${PW}" y2="${y(v).toFixed(1)}" stroke="#2a3647" stroke-width="0.5"/><text x="${PW+3}" y="${(y(v)+2.8).toFixed(1)}" font-size="8" fill="#93a3b5">${fmtAxis(v,unit)}</text>`).join("");
- const mid=s[Math.floor((s.length-1)/2)];
- const dates=`<text x="1" y="${H-2}" font-size="8" fill="#93a3b5">${fmtDateAxis(s[0].date)}</text>`
-  +`<text x="${PW/2}" y="${H-2}" font-size="8" fill="#93a3b5" text-anchor="middle">${fmtDateAxis(mid.date)}</text>`
-  +`<text x="${PW}" y="${H-2}" font-size="8" fill="#93a3b5" text-anchor="end">${fmtDateAxis(s[s.length-1].date)}</text>`
-  +`<text x="${W-1}" y="${H-2}" font-size="8.5" font-weight="700" fill="${pc>=0?"#2fbf71":"#e5534b"}" text-anchor="end">${pct(pc,1)}</text>`;
- return `<svg viewBox="0 0 ${W} ${H}"><polygon points="1,${PB} ${pts} ${PW-1},${PB}" fill="${c}" opacity="0.14"/>${ticks}<polyline points="${pts}" fill="none" stroke="${c}" stroke-width="1.6" stroke-linejoin="round"/><line x1="1" y1="${PB}" x2="${PW}" y2="${PB}" stroke="#3a4759"/><line x1="${PW}" y1="${PT}" x2="${PW}" y2="${PB}" stroke="#3a4759"/>${dates}</svg>`;
+ return `<svg viewBox="0 0 ${W} ${H}"><polygon points="1,${PB} ${pts} ${W-1},${PB}" fill="${c}" opacity="0.14"/><polyline points="${pts}" fill="none" stroke="${c}" stroke-width="1.6" stroke-linejoin="round"/></svg><span class="pc ${pc>=0?"up":"dn"}">${pct(pc,1)}</span>`;
 }
 // ローソク足: 右価格軸（5目盛り）・下日付軸・軸線・横グリッド線、期間変化は日付軸の右端
 function candleChartPts(s,unit){
@@ -229,10 +227,9 @@ function candChart(ticker){const pts=candPts(ticker);
  if(!pts)return '<p class="mut">チャートデータ未取得（この銘柄はOHLCを取得できませんでした）</p>';
  return candleChartPts(pts.slice(-curDays),"usd");}
 function fmtPrice(q){if(q.price==null)return"—";if(q.unit==="pct")return q.price.toFixed(2)+"%";if(q.unit==="trillion")return q.price.toFixed(3)+"兆ドル";if(q.unit==="jpy")return q.price.toFixed(2);return "$"+Number(q.price).toLocaleString(undefined,{maximumFractionDigits:2})}
-function shortName(name){return String(name||"").replace(/（[^）]*）/g,"").replace(/セクター$/,"").trim()||name}
 function quoteRow(q,kind){const ch=q.unit==="pct"&&q.changePct!=null?(q.changePct>=0?"+":"")+q.changePct.toFixed(2)+"pt":pct(q.changePct);
  const cc=q.changePct==null?"flat":q.changePct>=0?"up":"dn";
- return `<div class="qrow" data-kind="${kind}" data-sym="${esc(q.symbol)}"><div class="qname"><div class="nm" title="${esc(q.name)}">${esc(shortName(q.name))}</div><div class="sym">${esc(q.symbol||"")}</div></div><div class="qspark">${lineSpark(q.symbol,q.changePct,q.unit)}</div><div class="qval"><div class="pr">${fmtPrice(q)}</div><span class="ch ${cc}">${ch}</span></div></div>`}
+ return `<div class="qrow" data-kind="${kind}" data-sym="${esc(q.symbol)}"><div class="qname"><div class="nm" title="${esc(q.name)}">${esc(q.name)}</div><div class="sym">${esc(q.symbol||"")}</div></div><div class="qspark">${lineSpark(q.symbol,q.changePct,q.unit)}</div><div class="qval"><div class="pr">${fmtPrice(q)}</div><span class="ch ${cc}">${ch}</span></div></div>`}
 function bindRows(root){root.querySelectorAll(".qrow,.mrow").forEach(el=>el.addEventListener("click",()=>{
  const kind=el.dataset.kind,sym=el.dataset.sym;
  if(kind==="sector")openModal({type:"sector",sym});
@@ -443,8 +440,8 @@ function repCard(r,i){const c=D.candidates.find(x=>x.ticker===r.ticker);
  const call=r.callStatus==="lit"?`<span class="badge hot">異常コール推定・点灯${r.callScore!=null?" "+r.callScore:""}</span>`
   :r.callStatus==="confirmed"?`<span class="badge hot">異常コール・新規買い確認</span>`:"";
  const earn=r.nextEarningsDate?`決算 ${r.nextEarningsDate}${ed!=null?"・あと"+ed+"日":""}`:"決算 未定";
- return `<div class="toprow"><div style="min-width:0"><b>${i+1}. <span class="tk clickable" data-cand="${esc(r.ticker)}">${esc(r.ticker)}</span></b> <span class="mut">${esc(r.name||"")}</span><br>${cap}${call}${reasons}<br><span class="mut">${earn}</span></div>
- <div style="text-align:right;white-space:nowrap"><b>$${r.price??"—"}</b> <span class="${cls(r.changePct)}">${pct(r.changePct)}</span><br><a href="${moomooUrl(r.ticker)}" target="_blank" rel="noopener">moomoo</a></div></div>`}
+ return `<div class="toprow" data-cand="${esc(r.ticker)}"><div style="min-width:0;flex:1"><b>${i+1}. <span class="tk">${esc(r.ticker)}</span></b> <span class="mut">${esc(r.name||"")}</span><br>${cap}${call}${reasons}<br><span class="mut">${earn}</span></div>
+ <div style="text-align:right;white-space:nowrap"><b>$${r.price??"—"}</b> <span class="${cls(r.changePct)}">${pct(r.changePct)}</span><br><a href="${moomooUrl(r.ticker)}" target="_blank" rel="noopener">moomoo</a></div><span class="chev">›</span></div>`}
 function renderDash(){
  $("dashMacro").innerHTML=D.quotes.filter(q=>["macro","rate","reserve"].includes(q.grp)).map(q=>quoteRow(q,"quote")).join("");
  $("dashSector").innerHTML=D.quotes.filter(q=>q.grp==="sectorEtf").map(q=>quoteRow(q,"sector")).join("");
