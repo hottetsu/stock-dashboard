@@ -26,10 +26,16 @@ def collect_tickers():
     dash = data["dashboard"]
     tickers = {c["ticker"] for c in dash.get("candidates", [])}
     for q in dash.get("quotes", []):
-        if q.get("grp") in ("sectorTop", "sectorEtf"):
+        if q.get("grp") in ("sectorTop", "sectorEtf", "sectorMember"):
             tickers.add(q["symbol"])
         elif q.get("grp") == "macro" and q.get("symbol") in MACRO_ETFS:
             tickers.add(q["symbol"])
+    for sd in dash.get("sectorDetails", []):
+        for key in ("marketCapTop3", "weeklyGainersTop3", "members"):
+            for q in sd.get(key) or []:
+                tickers.add(q["symbol"])
+        if sd.get("etf"):
+            tickers.add(sd["etf"]["symbol"])
     bt = data.get("backtest") or {}
     for src in (bt, bt.get("ignition") or {}):
         for key in ("hits", "worstMisses"):
