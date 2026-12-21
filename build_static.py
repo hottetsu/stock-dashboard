@@ -97,7 +97,7 @@ a{color:#6cb6ff}input,select{background:var(--card2);color:var(--tx);border:1px 
 <h2>マクロ・金利・準備預金</h2><div class="qlist" id="dashMacro"></div>
 <h2>セクター</h2><div class="qlist" id="dashSector"></div>
 <h2>予定表 <span class="mut" id="dashCalWeek"></span></h2><div class="cal" id="dashCal"></div>
-<h2>フラグ代表10銘柄</h2><div id="dashTop"></div>
+<h2>フラグ代表10銘柄 <span class="mut">おすすめ順（確認優先度）</span></h2><div id="dashTop"></div>
 </section>
 <section id="tab-screen" class="tab"><h2>スクリーニング候補</h2>
 <div class="subtabs" id="subtabs">
@@ -118,9 +118,9 @@ a{color:#6cb6ff}input,select{background:var(--card2);color:var(--tx);border:1px 
 <option value="ig70">点火前スコア70以上</option>
 <option value="flag">いずれかのフラグあり</option>
 <option value="earn14">決算14日以内</option></select>
-<select id="srt"><option value="cap">投げ売り反転優先</option><option value="ig">点火前スコア順</option><option value="earn">決算が近い順</option><option value="flag">フラグ数順</option></select>
+<select id="srt"><option value="rec">おすすめ順（確認優先度）</option><option value="cap">投げ売り反転優先</option><option value="ig">点火前スコア順</option><option value="earn">決算が近い順</option><option value="flag">フラグ数順</option></select>
 <span class="mut" id="cnt"></span></div>
-<p class="mut" style="margin:2px 0 8px">点火前スコア：<b>75以上</b> 優先してmoomoo確認（過去検証43.6%）／<b>65〜74</b> 要注目（37.8%）／<b>55未満</b> 参考程度（34.7%）※21営業日以内に+15%へ届いた割合。異常コール推定は確認優先度の上位30銘柄のみ自動取得（対象外・取得不可は明示）。</p>
+<p class="mut" style="margin:2px 0 8px"><b>おすすめ順（確認優先度）</b>：点火前スコア×0.6を土台に、投げ売り反転・大口流入推定・半導体逆行・異常コール（点灯とスコア）・決算近接を加味した複合スコア順。買いシグナルではなく、moomooで確認する順番の目安です。<br>点火前スコア：<b>75以上</b> 優先してmoomoo確認（過去検証43.6%）／<b>65〜74</b> 要注目（37.8%）／<b>55未満</b> 参考程度（34.7%）※21営業日以内に+15%へ届いた割合。異常コール推定は確認優先度の上位30銘柄のみ自動取得（対象外・取得不可は明示）。</p>
 <div id="cands"></div>
 <h2>フラグ検証</h2><div id="btBody"></div>
 </section>
@@ -289,6 +289,7 @@ function renderModal(state){
   <dl class="kv">
   ${c.memo?`<dt>メモ</dt><dd>${esc(c.memo)}</dd>`:""}
   <dt>セクター</dt><dd>${esc(c.sector||"—")}・時価総額 ${money(m.marketCap)}・直近1週出来高 ${m.volumeWeekShares?Number(m.volumeWeekShares).toLocaleString():"—"}株</dd>
+  <dt>おすすめ度</dt><dd>${recText(c)}<br><span class="mut">買いシグナルではなく確認順の目安です。</span></dd>
   <dt>点火前スコア</dt><dd><b>${m.ignitionScore??"—"}</b>${ibText?"（"+esc(ibText)+"）":""}</dd>
   <dt>大口流入推定</dt><dd>${esc(infText)}</dd>
   ${contraText?`<dt>半導体逆行</dt><dd>${esc(contraText)}</dd>`:""}
@@ -379,6 +380,12 @@ function callBasisText(c){const {status,ca}=callInfo(c);
  if(ca.note)parts.push(ca.note);
  return parts.join("・");}
 function watchBadge(c){return c.status==="watching"?'<span class="badge watch">監視中</span>':""}
+function recScore(c){return c.recommendScore??((c.metrics||{}).ignitionScore||0)*0.6}
+function recText(c){const b=c.recommendBreakdown||{};
+ const labels={ignition:"点火前×0.6",capitulation:"投げ売り反転",inflow:"大口流入推定",contra:"半導体逆行",callStatus:"異常コール点灯",callScore:"異常コールスコア",earnings:"決算近接"};
+ const parts=Object.keys(labels).filter(k=>b[k]).map(k=>`${labels[k]} +${Number(b[k]).toFixed(1)}`);
+ const reasons=(c.recommendReasons||[]).join("／");
+ return `おすすめ度 <b>${Number(recScore(c)).toFixed(1)}</b>${parts.length?"（"+parts.join("・")+"）":""}${reasons?`<br><span class="mut">理由: ${esc(reasons)}</span>`:""}`}
 function candCard(c,rank){const m=c.metrics||{},ed=earnDays(c);
  const flags=watchBadge(c)+capBadge(c)+inflowBadge(c)+callBadge(c)+contraBadge(c);
  const cond=[["評価Buy以上",m.ratingBuy],["2年内3倍超高値",m.cond3x],["1か月で2倍",m.condDoubleMonth],["1年で2倍",m.condDoubleYear],["3か月連続上昇",m.cond3MonthsUp]]
@@ -389,6 +396,7 @@ function candCard(c,rank){const m=c.metrics||{},ed=earnDays(c);
  return `<div class="card cand" data-cand="${esc(c.ticker)}"><div class="row"><span><span class="rank">${rank}</span><span class="tk">${esc(c.ticker)}</span> ${esc(c.name)}</span>
  <span><b>$${m.price??"—"}</b> <span class="${cls(m.changePct)}">${pct(m.changePct)}</span></span></div>
  <div class="mut">${esc(c.sector||"")}・時価総額 ${money(m.marketCap)}・直近1週出来高 ${m.volumeWeekShares?Number(m.volumeWeekShares).toLocaleString():"—"}株</div>
+ <div>${recText(c)}</div>
  <div>点火前スコア <b>${m.ignitionScore??"—"}</b><div class="scorebar"><i style="width:${m.ignitionScore||0}%"></i></div></div>
  <div>${flags}</div>
  ${c.memo?`<div class="memo">${esc(c.memo)}</div>`:""}
@@ -410,10 +418,10 @@ function renderSubCounts(){
  $("subCapCnt").textContent=`点灯 ${lit}・確認待ち ${wait}`;
  $("subIgCnt").textContent=`75以上 ${ig75}・70以上 ${ig70}`;
  $("subNote").textContent=curSub==="cap"
-  ?"大きく下げた銘柄の投げ売り（急落＋出来高急増）後、5営業日以内の高値圏終値／ポケットピボットで点灯する2段階フラグの対象銘柄。点灯・確認待ち優先で表示。推定指標のため最終確認はmoomooで。"
-  :"全候補を点火前スコア順に表示。75以上が優先確認、65〜74が要注目（下の凡例参照）。";
+  ?"大きく下げた銘柄の投げ売り（急落＋出来高急増）後、5営業日以内の高値圏終値／ポケットピボットで点灯する2段階フラグの対象銘柄。デフォルトはおすすめ順（確認優先度）。推定指標のため最終確認はmoomooで。"
+  :"全候補をデフォルトでおすすめ順（確認優先度）に表示。点火前スコア75以上が優先確認、65〜74が要注目（下の凡例参照）。";
  document.querySelectorAll("#subtabs button").forEach(b=>b.classList.toggle("on",b.dataset.sub===curSub));}
-function setSub(sub){curSub=sub;$("srt").value=sub==="cap"?"cap":"ig";renderCands()}
+function setSub(sub){curSub=sub;$("srt").value="rec";renderCands()}
 document.querySelectorAll("#subtabs button").forEach(b=>b.addEventListener("click",()=>setSub(b.dataset.sub)));
 function renderCands(){renderSubCounts();
  const q=$("q").value.toLowerCase(),f=$("flt").value,s=$("srt").value;
@@ -431,7 +439,7 @@ function renderCands(){renderSubCounts();
  if(f==="ig70")list=list.filter(c=>(mof(c).ignitionScore||0)>=70);
  if(f==="flag")list=list.filter(c=>(mof(c).flagCount||0)>0||capStage(c));
  if(f==="earn14")list=list.filter(c=>{const d=earnDays(c);return d!=null&&d>=0&&d<=14});
- list.sort((a,b)=>s==="cap"?capSort(a,b):s==="earn"?((earnDays(a)??9999)-(earnDays(b)??9999)):s==="flag"?(((mof(b).flagCount||0)+(capLit(b)?1:0))-((mof(a).flagCount||0)+(capLit(a)?1:0))):((mof(b).ignitionScore||0)-(mof(a).ignitionScore||0)));
+ list.sort((a,b)=>s==="rec"?((recScore(b)-recScore(a))||(((mof(b).ignitionScore||0))-((mof(a).ignitionScore||0)))):s==="cap"?capSort(a,b):s==="earn"?((earnDays(a)??9999)-(earnDays(b)??9999)):s==="flag"?(((mof(b).flagCount||0)+(capLit(b)?1:0))-((mof(a).flagCount||0)+(capLit(a)?1:0))):((mof(b).ignitionScore||0)-(mof(a).ignitionScore||0)));
  $("cnt").textContent=list.length+"銘柄";
  $("cands").innerHTML=list.map((c,i)=>candCard(c,i+1)).join("")||'<p class="mut">該当なし</p>';}
 ["q","flt","srt"].forEach(id=>$(id).addEventListener("input",renderCands));
@@ -447,7 +455,7 @@ function repCard(r,i){const c=D.candidates.find(x=>x.ticker===r.ticker);
  const call=r.callStatus==="lit"?`<span class="badge hot">異常コール推定・点灯${r.callScore!=null?" "+r.callScore:""}</span>`
   :r.callStatus==="confirmed"?`<span class="badge hot">異常コール・新規買い確認</span>`:"";
  const earn=r.nextEarningsDate?`決算 ${r.nextEarningsDate}${ed!=null?"・あと"+ed+"日":""}`:"決算 未定";
- return `<div class="toprow" data-cand="${esc(r.ticker)}"><div style="min-width:0;flex:1"><b>${i+1}. <span class="tk">${esc(r.ticker)}</span></b> <span class="mut">${esc(r.name||"")}</span><br>${c?watchBadge(c):""}${cap}${call}${reasons}<br><span class="mut">${earn}</span></div>
+ return `<div class="toprow" data-cand="${esc(r.ticker)}"><div style="min-width:0;flex:1"><b>${i+1}. <span class="tk">${esc(r.ticker)}</span></b> <span class="mut">${esc(r.name||"")}</span><br>${c?watchBadge(c):""}${cap}${call}${reasons}<br><span class="mut">おすすめ度 ${r.recommendScore!=null?Number(r.recommendScore).toFixed(1):"—"}・${earn}</span></div>
  <div style="text-align:right;white-space:nowrap"><b>$${r.price??"—"}</b> <span class="${cls(r.changePct)}">${pct(r.changePct)}</span><br><a href="${moomooUrl(r.ticker)}" target="_blank" rel="noopener">moomoo</a></div><span class="chev">›</span></div>`}
 function renderDash(){
  $("dashMacro").innerHTML=D.quotes.filter(q=>["macro","rate","reserve"].includes(q.grp)).map(q=>quoteRow(q,"quote")).join("");
@@ -527,7 +535,15 @@ def compact(data):
     dash["quotes"] = [q for q in dash.get("quotes", []) if q.get("grp") != "sectorMember"]
     for sd in dash.get("sectorDetails") or []:
         sd.pop("members", None)
+    for r in dash.get("representatives") or []:
+        r.pop("recommendBreakdown", None)
+        r.pop("rankScore", None)
     for c in dash.get("candidates") or []:
+        rb = c.get("recommendBreakdown")
+        if isinstance(rb, dict):
+            c["recommendBreakdown"] = {k: v for k, v in rb.items() if v}
+        if not c.get("recommendReasons"):
+            c.pop("recommendReasons", None)
         if c.get("status") in (None, "candidate"):
             c.pop("status", None)
         if not c.get("memo"):
@@ -555,9 +571,23 @@ def compact(data):
                 m["inflowBasis"] = {k: inf[k] for k in
                     ("upDownDollarRatio", "cmf20", "ret20Pct", "drawdown60Pct")
                     if k in inf}
+            cb2 = m.get("contraBasis")
+            if isinstance(cb2, dict):
+                m["contraBasis"] = {"windows": [
+                    {k: (round(v, 1) if isinstance(v, float) else v) for k, v in w.items()}
+                    for w in cb2.get("windows", [])]}
             ca = m.get("callAuto")
             if isinstance(ca, dict) and ca.get("status") == "out_of_scope":
                 m["callAuto"] = {"status": "out_of_scope"}
+            elif isinstance(ca, dict):
+                m["callAuto"] = {k: ca[k] for k in
+                    ("status", "asOf", "source", "totalCallPremium",
+                     "callPutPremiumRatio", "note") if k in ca}
+                m["callAuto"]["contracts"] = [
+                    {k: ct[k] for k in ("candidate", "expiry", "strike", "volume",
+                     "openInterest", "volumeOiRatio", "premium",
+                     "confirmedNewBuying", "openInterestChange") if k in ct}
+                    for ct in ca.get("contracts") or []]
     # 検証リストは上位だけ
     bt = data.get("backtest")
     if bt:
